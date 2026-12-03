@@ -22,8 +22,9 @@ Reproductor de música local para Android, desarrollado con Kotlin, Jetpack Comp
 - Comparte hasta 6 líneas de letra como tarjetas desde las vistas Portada y Letra, para enviarlas a otras apps o guardarlas en la galería.
 - Las tarjetas ofrecen cinco estilos (Classic, Gradient, Minimal, Dark y Editorial), varias fuentes, tamaño de texto ajustable y seis combinaciones de color tomadas de la portada.
 - La portada de la tarjeta se usa en alta resolución: la de la canción por defecto o la del álbum cuando es distinta, con los colores adaptados a la portada elegida.
+- Vinyl Wrapped: registra en el dispositivo el tiempo realmente escuchado y publica un resumen cada lunes y otro, de enero a noviembre, cada 1 de diciembre (en 2026, por ser el estreno, incluye diciembre), con comparación frente al periodo anterior, en historias, con rankings (Top 5, 10 y 20) de artistas, canciones y álbumes, evolución mensual o diaria, historial de resúmenes y tarjetas para compartir. Funciona sin conexión; el historial empieza al instalar esta función. Ver `docs/vinyl-wrapped/`. Sus rankings se descubren en tarjetas animadas con fragmentos de tu propia música y un sobre de artistas.
 - Centro de configuración con secciones de Apariencia, Reproducción, Biblioteca, Letras, Fila, Audio, Almacenamiento y Acerca de.
-- Configuración persistente para tema, acento, fondo del reproductor, animación del brazo, continuidad, cola, orden de biblioteca, letras y ecualizador.
+- Configuración persistente para tema, acento, fondo del reproductor, animación del brazo, continuidad, pausa al desconectar auriculares, cola, orden de biblioteca (también por recientes), carpetas incluidas, letras y ecualizador.
 - La búsqueda de ajustes filtra categorías y opciones; el restablecimiento conserva la música, favoritos, fila, biblioteca y letras guardadas.
 
 ## Stack tecnológico
@@ -55,7 +56,7 @@ App Android nativa, 100 % Kotlin, con interfaz en Jetpack Compose. Fuera de Andr
 
 - **Una pantalla con un ViewModel** (`PlayerViewModel`) que expone `StateFlow` (`uiState`, `playbackPositionMs`), con Lifecycle 2.8.7 y `collectAsStateWithLifecycle`.
 - **Corrutinas de Kotlin** para el trabajo en segundo plano: análisis de portadas, red y exportación de imágenes.
-- **Paquetes:** `data/` (repositorios y proveedores), `player/`, `settings/`, `ui/` y `ui/lyricsshare/`.
+- **Paquetes:** `data/` (repositorios y proveedores), `player/`, `settings/`, `share/`, `listening/`, `wrapped/`, `ui/` y `ui/lyricsshare/`.
 
 ### Reproducción
 
@@ -67,7 +68,7 @@ App Android nativa, 100 % Kotlin, con interfaz en Jetpack Compose. Fuera de Andr
 
 ### Datos y almacenamiento
 
-- **Room** 2.6.1: caché de letras y catálogo de artistas con sus créditos e imágenes.
+- **Room** 2.6.1: caché de letras, catálogo de artistas con sus créditos e imágenes e historial de escucha.
 - **SharedPreferences:** ajustes, sesión y fila, favoritos, portadas elegidas por álbum, orden personalizado de álbumes y desfases de letra.
 - **MediaStore:** lectura de la biblioteca y guardado de imágenes en la galería.
 - **Storage Access Framework** para importar playlists y **FileProvider** para compartir imágenes.
