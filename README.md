@@ -114,3 +114,11 @@ Para generar solamente el APK:
 ```
 
 El APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Firma de las versiones
+
+El APK de los releases se genera con `scripts/sign-release.sh`. Las llaves no están en el repositorio. Desde la 1.4.0 la app usa una clave propia, enlazada con la anterior mediante rotación de firma (Android 9 o superior), así que las instalaciones previas se actualizan sin desinstalar.
+
+## Licencia
+
+[MIT](LICENSE). Las bibliotecas de terceros conservan sus propias licencias; Jaudiotagger se distribuye bajo LGPL-2.1-or-later.
