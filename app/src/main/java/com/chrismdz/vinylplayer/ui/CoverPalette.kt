@@ -3,6 +3,16 @@ package com.chrismdz.vinylplayer.ui
 import android.graphics.Bitmap
 
 object CoverPalette {
+    /** The cover's accent colors, as found in it; [secondary] is null when there is only one hue. */
+    data class Accents(val primary: Int, val secondary: Int?)
+
+    private const val HUE_BINS = 24
+    /** Below this difference between channels a pixel reads as grey, black or white. */
+    private const val MIN_CHROMA = 0.2f
+    /** Share of the cover a hue needs, so stray compression noise never becomes the accent. */
+    private const val MIN_SHARE = 0.004f
+    private const val ACCENT_SIDE = 64
+
     private data class ColorBucket(
         var count: Int = 0,
         var red: Int = 0,
@@ -71,13 +81,74 @@ object CoverPalette {
         return primary.argb to secondary.argb
     }
 
+    /**
+     * The colors that give the cover its identity. Unlike the backdrop's, they favour how vivid a hue
+     * is far more than how much room it takes, so small bright lettering on a muted photograph wins
+     * over the photograph. Null when the cover has no real color.
+     */
+    fun accentsFromPixels(pixels: IntArray): Accents? {
+        class Hue(var count: Int = 0, var chroma: Float = 0f, var weight: Float = 0f, var red: Float = 0f, var green: Float = 0f, var blue: Float = 0f)
+
+        val bins = Array(HUE_BINS) { Hue() }
+        var opaque = 0
+        pixels.forEach { color ->
+            if (color ushr 24 < 0x80) return@forEach
+            opaque++
+            val red = color shr 16 and 0xFF
+            val green = color shr 8 and 0xFF
+            val blue = color and 0xFF
+            val chroma = (maxOf(red, green, blue) - minOf(red, green, blue)) / 255f
+            if (chroma < MIN_CHROMA) return@forEach
+            val hsl = com.chrismdz.vinylplayer.settings.AccentColorValue.toHsl(color)
+            if (hsl.lightness < 0.14f || hsl.lightness > 0.9f) return@forEach
+            val bin = bins[(hsl.hue / (360f / HUE_BINS)).toInt().coerceIn(0, HUE_BINS - 1)]
+            val weight = chroma * chroma
+            bin.count++
+            bin.chroma += chroma
+            bin.weight += weight
+            bin.red += red * weight
+            bin.green += green * weight
+            bin.blue += blue * weight
+        }
+        if (opaque == 0) return null
+
+        class Candidate(val color: Int, val hue: Float, val score: Float)
+
+        // Each hue is judged together with its neighbours, so a color split between two bins isn't lost.
+        val candidates = bins.indices.mapNotNull { index ->
+            if (bins[index].count == 0) return@mapNotNull null
+            val near = listOf(bins[(index + HUE_BINS - 1) % HUE_BINS], bins[index], bins[(index + 1) % HUE_BINS])
+            val count = near.sumOf { it.count }
+            val share = count.toFloat() / opaque
+            if (share < MIN_SHARE) return@mapNotNull null
+            val weight = near.sumOf { it.weight.toDouble() }.toFloat()
+            // Rounded: truncating would drift a shade darker than the cover's own color.
+            fun channel(sum: (Hue) -> Float) = Math.round(near.sumOf { sum(it).toDouble() } / weight).toInt().coerceIn(0, 255)
+            val argb = (0xFF shl 24) or (channel { it.red } shl 16) or (channel { it.green } shl 8) or channel { it.blue }
+            val vivid = near.sumOf { it.chroma.toDouble() }.toFloat() / count
+            // Area counts, but much less than vividness.
+            val score = vivid * vivid * Math.pow(share.toDouble(), 0.35).toFloat() *
+                (0.5f + 0.5f * bins[index].count / count)
+            Candidate(argb, com.chrismdz.vinylplayer.settings.AccentColorValue.toHsl(argb).hue, score)
+        }.sortedByDescending { it.score }
+        val primary = candidates.firstOrNull() ?: return null
+        val secondary = candidates.firstOrNull {
+            val distance = kotlin.math.abs(it.hue - primary.hue).let { d -> minOf(d, 360f - d) }
+            distance >= 40f && it.score >= primary.score * 0.3f
+        }
+        return Accents(primary.color, secondary?.color)
+    }
+
+    /** Sampled more finely than the backdrop, so thin lettering is not skipped over. */
+    fun accentsFromBitmap(bitmap: Bitmap): Accents? = accentsFromPixels(samplePixels(bitmap, ACCENT_SIDE))
+
     fun ambienceFromBitmap(bitmap: Bitmap): Pair<Int, Int>? = ambienceFromPixels(samplePixels(bitmap))
 
-    /** About 32×32 evenly spaced pixels: enough for color statistics, cheap on any cover size. */
-    private fun samplePixels(bitmap: Bitmap): IntArray {
-        val stepX = ((bitmap.width + 31) / 32).coerceAtLeast(1)
-        val stepY = ((bitmap.height + 31) / 32).coerceAtLeast(1)
-        val pixels = ArrayList<Int>(1_024)
+    /** About [side]×[side] evenly spaced pixels: enough for color statistics, cheap on any cover size. */
+    private fun samplePixels(bitmap: Bitmap, side: Int = 32): IntArray {
+        val stepX = ((bitmap.width + side - 1) / side).coerceAtLeast(1)
+        val stepY = ((bitmap.height + side - 1) / side).coerceAtLeast(1)
+        val pixels = ArrayList<Int>(side * side)
         var y = 0
         while (y < bitmap.height) {
             var x = 0

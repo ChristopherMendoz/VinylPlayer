@@ -33,8 +33,11 @@ internal data class CoverAmbience(val primary: Color, val secondary: Color) {
     }
 }
 
-/** The two characteristic colors read from a cover, before any toning; null colors = unreadable cover. */
-private data class CoverColors(val primary: Int?, val secondary: Int?)
+/** The colors read from a cover, before any toning; null colors = unreadable cover or no real color. */
+private data class CoverColors(val primary: Int?, val secondary: Int?, val accents: CoverPalette.Accents?)
+
+/** What the album screen needs from one cover: its backdrop and its accents. */
+internal data class CoverLook(val ambience: CoverAmbience, val accents: CoverPalette.Accents?)
 
 /**
  * Results per cover bitmap, so returning to an album, scrolling the grid or skipping songs never
@@ -54,7 +57,7 @@ internal object CoverAmbienceCache {
         peekColors(bitmap)?.let { return it }
         val colors = withContext(Dispatchers.Default) {
             val pair = runCatching { CoverPalette.ambienceFromBitmap(bitmap) }.getOrNull()
-            CoverColors(pair?.first, pair?.second)
+            CoverColors(pair?.first, pair?.second, runCatching { CoverPalette.accentsFromBitmap(bitmap) }.getOrNull())
         }
         cache.put(key(bitmap), colors)
         return colors
@@ -63,6 +66,10 @@ internal object CoverAmbienceCache {
     fun peek(bitmap: Bitmap): CoverAmbience? = peekColors(bitmap)?.let(::toAmbience)
 
     suspend fun get(bitmap: Bitmap): CoverAmbience = toAmbience(colors(bitmap))
+
+    fun peekLook(bitmap: Bitmap): CoverLook? = peekColors(bitmap)?.let { CoverLook(toAmbience(it), it.accents) }
+
+    suspend fun look(bitmap: Bitmap): CoverLook = colors(bitmap).let { CoverLook(toAmbience(it), it.accents) }
 
     fun peekMiniPlayer(bitmap: Bitmap): Color? = peekColors(bitmap)?.let(::toMiniPlayer)
 
