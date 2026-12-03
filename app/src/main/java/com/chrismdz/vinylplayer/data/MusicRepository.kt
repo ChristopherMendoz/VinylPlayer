@@ -20,7 +20,8 @@ class MusicRepository {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.MIME_TYPE,
-            MediaStore.Audio.Media.DATA
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.DATE_ADDED
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(MediaStore.Audio.Media.RELATIVE_PATH)
         }.toTypedArray()
@@ -42,6 +43,7 @@ class MusicRepository {
             val mimeTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             val relativePathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
             while (cursor.moveToNext()) {
                 val displayName = cursor.getString(nameColumn)
@@ -72,7 +74,8 @@ class MusicRepository {
                     durationMs = cursor.getLong(durationColumn),
                     filePath = dataPath ?: relativePath?.let { relative ->
                         displayName?.let { name -> File(Environment.getExternalStorageDirectory(), "$relative$name").absolutePath }
-                    } ?: displayName
+                    } ?: displayName,
+                    dateAdded = cursor.getLong(dateAddedColumn)
                 )
             }
         }

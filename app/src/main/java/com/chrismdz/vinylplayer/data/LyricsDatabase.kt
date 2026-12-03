@@ -11,6 +11,17 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.chrismdz.vinylplayer.listening.data.ListeningDailyEntity
+import com.chrismdz.vinylplayer.listening.data.ListeningDao
+import com.chrismdz.vinylplayer.listening.data.ListeningReleaseEntity
+import com.chrismdz.vinylplayer.listening.data.ListeningSessionEntity
+import com.chrismdz.vinylplayer.listening.data.ListeningTrackArtistEntity
+import com.chrismdz.vinylplayer.listening.data.ListeningTrackEntity
+import com.chrismdz.vinylplayer.listening.data.createListeningTables
+import com.chrismdz.vinylplayer.listening.data.createReleaseInfoTable
+import com.chrismdz.vinylplayer.wrapped.data.WrappedSnapshotDao
+import com.chrismdz.vinylplayer.wrapped.data.WrappedSnapshotEntity
+import com.chrismdz.vinylplayer.wrapped.data.createWrappedSnapshotTable
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -47,10 +58,26 @@ interface LyricsDao {
     fun observeSongIdsWithLyrics(): Flow<List<String>>
 }
 
-@Database(entities = [LyricsEntity::class, ArtistEntity::class, ArtistTrackCreditEntity::class], version = 5, exportSchema = false)
+@Database(
+    entities = [
+        LyricsEntity::class,
+        ArtistEntity::class,
+        ArtistTrackCreditEntity::class,
+        ListeningTrackEntity::class,
+        ListeningTrackArtistEntity::class,
+        ListeningSessionEntity::class,
+        ListeningDailyEntity::class,
+        ListeningReleaseEntity::class,
+        WrappedSnapshotEntity::class
+    ],
+    version = 8,
+    exportSchema = false
+)
 abstract class VinylDatabase : RoomDatabase() {
     abstract fun lyricsDao(): LyricsDao
     abstract fun artistDao(): ArtistDao
+    abstract fun listeningDao(): ListeningDao
+    abstract fun wrappedSnapshotDao(): WrappedSnapshotDao
 
     companion object {
         @Volatile private var instance: VinylDatabase? = null
@@ -60,7 +87,7 @@ abstract class VinylDatabase : RoomDatabase() {
                 context.applicationContext,
                 VinylDatabase::class.java,
                 "vinylplayer.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
         }
 
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
@@ -88,6 +115,18 @@ abstract class VinylDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS index_artist_track_credits_songId ON artist_track_credits(songId)"
                 )
             }
+        }
+
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) = createListeningTables(database)
+        }
+
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) = createReleaseInfoTable(database)
+        }
+
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) = createWrappedSnapshotTable(database)
         }
 
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {

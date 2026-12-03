@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -180,6 +181,10 @@ import com.chrismdz.vinylplayer.data.ArtistTrackLink
 import com.chrismdz.vinylplayer.data.filterArtistCatalog
 import com.chrismdz.vinylplayer.data.sortArtistCatalog
 import com.chrismdz.vinylplayer.data.consolidateAlbumArtists
+import com.chrismdz.vinylplayer.wrapped.audio.MainPlayback
+import kotlinx.coroutines.flow.map
+import com.chrismdz.vinylplayer.wrapped.ui.WrappedDialog
+import com.chrismdz.vinylplayer.wrapped.ui.WrappedViewModel
 import com.chrismdz.vinylplayer.settings.RepeatMode
 import com.chrismdz.vinylplayer.settings.PlayerBackground
 import com.chrismdz.vinylplayer.settings.AccentColorValue
@@ -209,13 +214,18 @@ private enum class LibraryTab {
 }
 
 @Composable
-fun MainScreen(viewModel: PlayerViewModel, onRequestAudioPermission: () -> Unit = {}) {
+fun MainScreen(
+    viewModel: PlayerViewModel,
+    wrappedViewModel: WrappedViewModel,
+    onRequestAudioPermission: () -> Unit = {}
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var currentView by remember { mutableStateOf(MainView.LIBRARY) }
     var settingsReturnView by remember { mutableStateOf(MainView.LIBRARY) }
     var settingsCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var showQueue by remember { mutableStateOf(false) }
+    var showWrapped by rememberSaveable { mutableStateOf(false) }
     // Song + lyrics snapshot for "Compartir letra" (kept even if playback moves on).
     var lyricsShareTarget by remember { mutableStateOf<Pair<MusicFile, Lyrics>?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -420,7 +430,8 @@ fun MainScreen(viewModel: PlayerViewModel, onRequestAudioPermission: () -> Unit 
                         settingsCategoryName = null
                         currentView = MainView.SETTINGS
                     },
-                    onMore = { showPlayerMenu = true }
+                    onMore = { showPlayerMenu = true },
+                    onWrapped = { showWrapped = true }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
@@ -562,6 +573,7 @@ fun MainScreen(viewModel: PlayerViewModel, onRequestAudioPermission: () -> Unit 
                     songCount = state.library.size,
                     isLibraryLoading = state.isLibraryLoading,
                     lastLibraryScanAt = state.lastLibraryScanAt,
+                    libraryFolders = state.libraryFolders,
                     errorMessage = state.errorMessage,
                     onSettingsChange = { updated -> viewModel.updateAppSettings { updated } },
                     onRefreshLibrary = { viewModel.loadLibrary(force = true) },
@@ -628,6 +640,22 @@ fun MainScreen(viewModel: PlayerViewModel, onRequestAudioPermission: () -> Unit 
             onShare = { shareFile(context, file); menuFile = null },
             onRingtone = { setAsRingtone(context, file); menuFile = null },
             onDismiss = { menuFile = null }
+        )
+    }
+    if (showWrapped) {
+        val wrappedPlayback = remember(viewModel) {
+            object : MainPlayback {
+                override val isPlaying = viewModel.uiState.map { it.isPlaying }
+                override fun hold() = viewModel.holdForPreview()
+                override fun release(resume: Boolean) = viewModel.releasePreviewHold(resume)
+            }
+        }
+        WrappedDialog(
+            viewModel = wrappedViewModel,
+            playback = wrappedPlayback,
+            library = state.library,
+            settings = state.appSettings,
+            onDismiss = { showWrapped = false }
         )
     }
     lyricsShareTarget?.let { (file, lyrics) ->
@@ -747,7 +775,8 @@ private fun TopBar(
     isAlbumDetail: Boolean,
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    onMore: () -> Unit
+    onMore: () -> Unit,
+    onWrapped: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -771,6 +800,11 @@ private fun TopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        if (currentView == MainView.LIBRARY) {
+            IconButton(onClick = onWrapped) {
+                Icon(Icons.Default.AutoAwesome, "Vinyl Wrapped", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         // Settings are reached from the library; the player and the song info screens don't show it.
         if (currentView != MainView.INFO && currentView != MainView.PLAYER) {
             IconButton(onClick = onSettings) {
@@ -937,6 +971,8 @@ private fun LibraryView(
             com.chrismdz.vinylplayer.settings.LibrarySortOrder.TITLE -> filteredLibrary.map { it.title }
             com.chrismdz.vinylplayer.settings.LibrarySortOrder.ARTIST -> filteredLibrary.map { it.artist }
             com.chrismdz.vinylplayer.settings.LibrarySortOrder.ALBUM -> filteredLibrary.map { it.album }
+            // Not alphabetical, so there are no letters to jump to.
+            com.chrismdz.vinylplayer.settings.LibrarySortOrder.RECENT -> emptyList()
         }
     }
     val alphabetLetters = remember(alphabetItems) { alphabetItems.mapTo(hashSetOf(), ::indexLetterOf) }
@@ -1218,7 +1254,7 @@ private fun LibraryView(
                         }
                     }
                 }
-                if (alphabetItems.isNotEmpty() && tab != LibraryTab.PLAYLISTS &&
+                if ((alphabetItems.isNotEmpty() || tab == LibraryTab.TRACKS) && tab != LibraryTab.PLAYLISTS &&
                     !(tab == LibraryTab.ALBUMS && selectedAlbumName != null) &&
                     !(tab == LibraryTab.ARTISTS && selectedArtistId != null)) {
                     val scrollbarModifier = Modifier.align(Alignment.CenterEnd).offset(x = (-2).dp)
@@ -1229,7 +1265,7 @@ private fun LibraryView(
                         LibraryTab.PLAYLISTS -> Unit
                     }
                     // The index sits in the screen's right margin so rows keep almost the full width.
-                    AlphabetIndex(alphabetLetters, Modifier.align(Alignment.CenterEnd).offset(x = 19.dp)) { letter ->
+                    if (alphabetItems.isNotEmpty()) AlphabetIndex(alphabetLetters, Modifier.align(Alignment.CenterEnd).offset(x = 19.dp)) { letter ->
                         val index = alphabetItems.indexOfFirst { indexLetterOf(it) == letter }
                         if (index >= 0) indexScope.launch {
                             when (tab) {
@@ -1590,8 +1626,8 @@ private fun AlbumDetailContent(
     var showAlbumArtworkPicker by remember(name) { mutableStateOf(false) }
     // Same cached, animated colors as the screen backdrop (see AlbumAmbience.kt).
     val ambience = rememberAnimatedCoverAmbience(cover?.artwork)
-    // Controls keep VinylPlayer's gold; the cover only sets the atmosphere around them.
-    val accent = MaterialTheme.colorScheme.primary
+    // Text and controls take their colors from the cover too, only on this screen.
+    val tint = rememberAlbumTint(name, cover?.artwork)
     // Cover and title ease in when an album opens.
     val appear = remember(name) { Animatable(0f) }
     LaunchedEffect(name) { appear.animateTo(1f, tween(durationMillis = 460, easing = FastOutSlowInEasing)) }
@@ -1599,6 +1635,7 @@ private fun AlbumDetailContent(
         if (cover != null && cover.artwork == null) onRequestArtwork(cover)
     }
 
+    AlbumTintTheme(tint) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -1608,7 +1645,7 @@ private fun AlbumDetailContent(
         item(key = "album-detail-$name") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                 IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) {
-                    Icon(Icons.Default.ArrowBack, "Atrás", tint = Color.White)
+                    Icon(Icons.Default.ArrowBack, "Atrás", tint = tint.chrome)
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     val coverSide = minOf(maxWidth * 0.78f, 340.dp)
@@ -1646,7 +1683,7 @@ private fun AlbumDetailContent(
                 }) {
                     Text(
                         "ÁLBUM",
-                        color = accent,
+                        color = tint.secondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.2.sp
@@ -1657,7 +1694,7 @@ private fun AlbumDetailContent(
                         modifier = Modifier.fillMaxWidth()
                             .onGloballyPositioned { titleBottomPx = (it.positionInParent().y + it.size.height).toInt() }
                             .clickable { albumTitleExpanded = !albumTitleExpanded },
-                        color = Color.White,
+                        color = tint.title,
                         fontSize = 30.sp,
                         lineHeight = 34.sp,
                         fontWeight = FontWeight.Bold,
@@ -1680,7 +1717,7 @@ private fun AlbumDetailContent(
                         ) {
                             Text(
                                 primaryArtist,
-                                color = Color.White.copy(alpha = 0.92f),
+                                color = tint.trackTitle,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
@@ -1692,7 +1729,7 @@ private fun AlbumDetailContent(
                                 Icon(
                                     Icons.Default.ChevronRight,
                                     null,
-                                    tint = Color.White.copy(alpha = 0.6f),
+                                    tint = tint.muted,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1702,7 +1739,7 @@ private fun AlbumDetailContent(
                         Text(
                             featuringText,
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clickable { featuringExpanded = !featuringExpanded },
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = tint.muted,
                             fontSize = 14.sp,
                             maxLines = if (featuringExpanded) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis
@@ -1711,7 +1748,7 @@ private fun AlbumDetailContent(
                     if (otherLeadArtists.isNotEmpty()) {
                         Text(
                             "Otros artistas principales · ${otherLeadArtists.joinToString(", ")}",
-                            color = Color.White.copy(alpha = 0.66f),
+                            color = tint.muted,
                             fontSize = 13.sp,
                             maxLines = 2,
                             modifier = Modifier.padding(top = 2.dp)
@@ -1721,8 +1758,8 @@ private fun AlbumDetailContent(
                         Modifier.padding(top = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AlbumMetaChip(Icons.Default.MusicNote, countText)
-                        if (totalMinutes > 0) AlbumMetaChip(Icons.Default.Schedule, durationText)
+                        AlbumMetaChip(Icons.Default.MusicNote, countText, tint)
+                        if (totalMinutes > 0) AlbumMetaChip(Icons.Default.Schedule, durationText, tint)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
@@ -1735,12 +1772,12 @@ private fun AlbumDetailContent(
                             Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .background(tint.surface)
+                                .border(1.dp, tint.accent.copy(alpha = 0.4f), CircleShape)
                                 .clickable { onPlay(true) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Shuffle, "Reproducir álbum aleatoriamente", tint = accent, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Default.Shuffle, "Reproducir álbum aleatoriamente", tint = tint.accent, modifier = Modifier.size(24.dp))
                         }
                         Spacer(Modifier.width(14.dp))
                         PlayButton(
@@ -1757,13 +1794,13 @@ private fun AlbumDetailContent(
                 ) {
                     Text(
                         "Canciones",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = tint.secondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.6.sp
                     )
                     Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+                    Box(Modifier.weight(1f).height(1.dp).background(tint.divider))
                 }
                 trackOrder?.let { order ->
                     AlbumTrackOrderControls(
@@ -1779,7 +1816,7 @@ private fun AlbumDetailContent(
                 file = file,
                 isCurrent = file.uri == currentFile?.uri,
                 isPlaying = isPlaying,
-                accent = accent,
+                tint = tint,
                 onClick = { onOpenFile(file) },
                 onMore = { onMore(file) }
             )
@@ -1787,7 +1824,7 @@ private fun AlbumDetailContent(
         if (files.isNotEmpty()) item(key = "album-detail-footer-$name") {
             Text(
                 "$countText · $durationText",
-                color = Color.White.copy(alpha = 0.42f),
+                color = tint.muted,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp)
@@ -1802,8 +1839,9 @@ private fun AlbumDetailContent(
         modifier = Modifier.align(Alignment.TopCenter),
         // Darker take on the album color, so the pinned bar belongs to the same atmosphere.
         background = lerp(ambience.primary, VinylPalette.Background, 0.35f),
-        contentColor = Color.White
+        contentColor = tint.chrome
     )
+    }
     }
 
     if (showTrackOrderEditor && trackOrder != null) {
@@ -1836,14 +1874,14 @@ private val AlbumDetailCoverShape = RoundedCornerShape(14.dp)
 
 /** Small translucent capsule for album facts (track count, duration). */
 @Composable
-private fun AlbumMetaChip(icon: ImageVector, text: String) {
+private fun AlbumMetaChip(icon: ImageVector, text: String, tint: AlbumTint) {
     Row(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 5.dp),
+        Modifier.clip(CircleShape).background(tint.surface).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = tint.accent, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(5.dp))
-        Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = tint.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -1880,7 +1918,7 @@ private fun AlbumTrackOrderControls(order: AlbumTrackOrderUi, onEdit: () -> Unit
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onEdit) {
-            Icon(Icons.Default.Edit, "Editar orden de canciones", tint = Color.White.copy(alpha = 0.85f))
+            Icon(Icons.Default.Edit, "Editar orden de canciones", tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -2049,7 +2087,7 @@ private fun AlbumTrackRow(
     file: MusicFile,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    accent: Color,
+    tint: AlbumTint,
     onClick: () -> Unit,
     onMore: () -> Unit
 ) {
@@ -2057,35 +2095,35 @@ private fun AlbumTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isCurrent) accent.copy(alpha = 0.10f) else Color.Transparent)
+            .background(if (isCurrent) tint.surface else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(32.dp)) {
             if (isCurrent) {
-                NowPlayingBars(isPlaying, Modifier.size(16.dp), color = accent)
+                NowPlayingBars(isPlaying, Modifier.size(16.dp), color = tint.accent)
             } else {
-                Text((index + 1).toString(), color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text((index + 1).toString(), color = tint.secondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
         Column(Modifier.weight(1f)) {
             Text(
                 file.title,
-                color = if (isCurrent) accent else Color.White,
+                color = if (isCurrent) tint.accent else tint.trackTitle,
                 fontSize = 16.sp,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (hasCachedLyrics(file)) {
-                    LyricsBadge(tint = accent)
+                    LyricsBadge(tint = tint.accent)
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
                     file.artist,
-                    color = if (isCurrent) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.6f),
+                    color = if (isCurrent) tint.trackTitle else tint.muted,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2095,13 +2133,13 @@ private fun AlbumTrackRow(
         if (file.durationMs > 0) {
             Text(
                 formatTime(file.durationMs),
-                color = Color.White.copy(alpha = 0.45f),
+                color = tint.muted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = 8.dp)
             )
         }
         IconButton(onClick = onMore) {
-            Icon(Icons.Default.MoreVert, "Opciones de ${file.title}", tint = Color.White.copy(alpha = 0.8f))
+            Icon(Icons.Default.MoreVert, "Opciones de ${file.title}", tint = tint.accent)
         }
     }
 }
@@ -3109,7 +3147,7 @@ private fun albumTrackOrderKey(albumName: String, tracks: List<MusicFile>): Stri
     return "${android.net.Uri.encode(albumName)}-${android.net.Uri.encode(primaryArtist)}"
 }
 
-private fun albumArtworkPreferenceKey(albumName: String, tracks: List<MusicFile>): String {
+internal fun albumArtworkPreferenceKey(albumName: String, tracks: List<MusicFile>): String {
     val primaryArtist = consolidateAlbumArtists(tracks.map(MusicFile::artist)).primaryArtist.orEmpty()
     return "album-cover-${android.net.Uri.encode(albumName)}-${android.net.Uri.encode(primaryArtist)}"
 }

@@ -15,15 +15,19 @@ import com.chrismdz.vinylplayer.ui.LocalSongsWithLyrics
 import com.chrismdz.vinylplayer.ui.MainScreen
 import com.chrismdz.vinylplayer.ui.PlayerViewModel
 import com.chrismdz.vinylplayer.ui.VinylPlayerTheme
+import com.chrismdz.vinylplayer.wrapped.data.WrappedPublicationWorker
+import com.chrismdz.vinylplayer.wrapped.ui.WrappedViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     private val playerViewModel: PlayerViewModel by viewModels()
+    private val wrappedViewModel: WrappedViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestMusicPermissions()
+        WrappedPublicationWorker.schedule(applicationContext)
         setContent {
             val settingsFlow = remember(playerViewModel) {
                 playerViewModel.uiState.map { it.appSettings }.distinctUntilChanged()
@@ -38,7 +42,11 @@ class MainActivity : ComponentActivity() {
             ) {
                 val songsWithLyrics by playerViewModel.songsWithLyrics.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalSongsWithLyrics provides songsWithLyrics) {
-                    MainScreen(viewModel = playerViewModel, onRequestAudioPermission = ::requestMusicPermissions)
+                    MainScreen(
+                        viewModel = playerViewModel,
+                        wrappedViewModel = wrappedViewModel,
+                        onRequestAudioPermission = ::requestMusicPermissions
+                    )
                 }
             }
         }
@@ -57,6 +65,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Uses the saved library; MediaStore is only rescanned when the user taps Actualizar.
         playerViewModel.loadLibrary()
+        wrappedViewModel.publishPending()
     }
 
     override fun onDestroy() {

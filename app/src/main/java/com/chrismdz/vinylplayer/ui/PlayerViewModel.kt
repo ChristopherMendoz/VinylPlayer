@@ -12,6 +12,8 @@ import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import com.chrismdz.vinylplayer.data.LibraryFolder
+import com.chrismdz.vinylplayer.data.LibraryFolders
 import com.chrismdz.vinylplayer.data.MusicFile
 import com.chrismdz.vinylplayer.data.ArtistCatalogItem
 import com.chrismdz.vinylplayer.data.ArtistImageRepository
@@ -87,6 +89,8 @@ data class PlayerUiState(
     val artistCatalogErrorMessage: String? = null,
     val artistImages: Map<String, Bitmap> = emptyMap(),
     val lastLibraryScanAt: Long? = null,
+    /** Every folder with music found by the last scan, excluded ones included. */
+    val libraryFolders: List<LibraryFolder> = emptyList(),
     val errorMessage: String? = null,
     val songTagErrorMessage: String? = null,
     val sessionRepeatMode: RepeatMode? = null,
@@ -111,7 +115,8 @@ sealed interface PlaylistImportState {
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private data class LibraryScanResult(
         val files: List<MusicFile>,
-        val artistSyncError: String?
+        val artistSyncError: String?,
+        val folders: List<LibraryFolder>
     )
 
     private data class PendingSongTagEdit(
@@ -176,6 +181,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         PlayerUiState(
             favoriteUris = favoriteUris.toSet(),
             lastLibraryScanAt = preferences.getLong("last_library_scan_at", 0L).takeIf { it > 0L },
+            libraryFolders = loadCachedFolders(),
             appSettings = initialSettings,
             sessionRestored = false
         )
@@ -218,6 +224,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var libraryJob: Job? = null
     private var lyricsJob: Job? = null
     private var sleepTimerJob: Job? = null
+    /** Set while Vinyl Wrapped keeps the user's music paused; names the queue entry it paused. */
+    private var previewHold: PreviewHold? = null
+
+    private data class PreviewHold(val entryId: String?)
+
     private var artistCatalogJob: Job? = null
     private var legacyArtistImageCleanupJob: Job? = null
     private var libraryLoaded = false
@@ -365,22 +376,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (force) pendingForcedLibraryScan = false
         _uiState.update { it.copy(isLibraryLoading = true) }
         val sortOrder = _uiState.value.appSettings.librarySortOrder
+        val excludedFolders = _uiState.value.appSettings.excludedFolders
         val scanJob = viewModelScope.launch {
             sessionRestore.join()
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val files = repository.readLibraryMetadata(getApplication())
+                    val found = repository.readLibraryMetadata(getApplication())
+                    val files = LibraryFolders.without(found, excludedFolders)
                     val artistSyncError = runCatching {
                         artistLibraryRepository.refresh(files)
                     }
                         .exceptionOrNull()?.let { it.message ?: "No se pudo actualizar el catálogo" }
-                    LibraryScanResult(sortLibrary(files, sortOrder), artistSyncError)
+                    LibraryScanResult(sortLibrary(files, sortOrder), artistSyncError, LibraryFolders.list(found))
                 }
             }.onSuccess { result ->
                 val currentOrder = _uiState.value.appSettings.librarySortOrder
                 val sortedFiles = if (currentOrder == sortOrder) result.files else sortLibrary(result.files, currentOrder)
                 libraryLoaded = true
                 saveLibraryCache(sortedFiles)
+                saveCachedFolders(result.folders)
                 val state = _uiState.value
                 val creatingLibraryQueue = state.queue.size <= 1 && state.musicFile != null &&
                     state.sessionRepeatMode == null
@@ -414,6 +428,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         library = sortedFiles,
+                        libraryFolders = result.folders,
                         queue = playbackOrder,
                         isLibraryLoading = false,
                         lastLibraryScanAt = System.currentTimeMillis(),
@@ -1543,6 +1558,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Pauses the music for a Vinyl Wrapped fragment. Queue, song and position stay as they are. */
+    fun holdForPreview() {
+        if (!_uiState.value.isPlaying) return
+        val player = musicPlayer ?: return
+        if (previewHold == null) previewHold = PreviewHold(_uiState.value.currentQueueEntryId)
+        player.pause()
+    }
+
+    /** Ends [holdForPreview]. Music that was already paused, or has moved to another song, stays so. */
+    fun releasePreviewHold(resume: Boolean) {
+        val hold = previewHold ?: return
+        // While the activity is being recreated there is no player; the hold waits for the next call.
+        val player = musicPlayer ?: return
+        previewHold = null
+        if (resume && !_uiState.value.isPlaying && _uiState.value.currentQueueEntryId == hold.entryId) player.play()
+    }
+
     fun togglePlayback() {
         if (_uiState.value.musicFile != null) musicPlayer?.toggle()
     }
@@ -1729,6 +1761,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else state.library
         _uiState.update { it.copy(appSettings = updated, queue = queue, library = library, lyricsOffsetMs = activeLyricsOffset) }
         if (previous.librarySortOrder != updated.librarySortOrder) saveLibraryCache(library)
+        // A library cached by an older version has no dates to sort by.
+        val datesMissing = updated.librarySortOrder == LibrarySortOrder.RECENT && library.none { it.dateAdded > 0L }
+        if (previous.excludedFolders != updated.excludedFolders || (datesMissing && previous.librarySortOrder != updated.librarySortOrder)) {
+            loadLibrary(force = true)
+        }
         if (previous.keepQueueBetweenSessions != updated.keepQueueBetweenSessions || queue != state.queue) {
             saveQueueCache(queue, state.currentQueueEntryId)
         }
@@ -1757,6 +1794,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (minutes <= 0) return
         sleepTimerJob = viewModelScope.launch {
             delay(minutes * 60_000L)
+            // The timer's pause must survive leaving Vinyl Wrapped.
+            previewHold = null
             musicPlayer?.pause()
         }
     }
@@ -1782,6 +1821,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     put(file.album)
                     put(file.durationMs)
                     put(file.filePath ?: "")
+                    put(file.dateAdded)
                 }
             )
         }
@@ -1792,6 +1832,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         LibrarySortOrder.TITLE -> files.sortedBy { it.title.lowercase() }
         LibrarySortOrder.ARTIST -> files.sortedWith(compareBy<MusicFile>({ it.artist.lowercase() }, { it.title.lowercase() }))
         LibrarySortOrder.ALBUM -> files.sortedWith(compareBy<MusicFile>({ it.album.lowercase() }, { it.title.lowercase() }))
+        LibrarySortOrder.RECENT -> files.sortedWith(compareByDescending<MusicFile> { it.dateAdded }.thenBy { it.title.lowercase() })
     }
 
     private fun saveQueueCache(queue: List<QueueEntry>, currentEntryId: String?) {
@@ -1888,13 +1929,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             artwork = null,
                             artworkData = null,
                             durationMs = item.getLong(4),
-                            filePath = item.optString(5).takeIf(String::isNotBlank)
+                            filePath = item.optString(5).takeIf(String::isNotBlank),
+                            dateAdded = item.optLong(6)
                         )
                     )
                 }
             }
         }.getOrDefault(emptyList())
     }
+
+    private fun saveCachedFolders(folders: List<LibraryFolder>) {
+        val json = JSONArray()
+        folders.forEach { json.put(JSONArray().put(it.path).put(it.songCount)) }
+        preferences.edit().putString("library_folders", json.toString()).apply()
+    }
+
+    private fun loadCachedFolders(): List<LibraryFolder> = runCatching {
+        val json = JSONArray(preferences.getString("library_folders", null) ?: "[]")
+        List(json.length()) { json.getJSONArray(it).let { item -> LibraryFolder(item.getString(0), item.getInt(1)) } }
+    }.getOrDefault(emptyList())
 
     private fun loadCachedQueue(): List<QueueEntry> {
         val cached = preferences.getString("queue_cache", null) ?: return emptyList()

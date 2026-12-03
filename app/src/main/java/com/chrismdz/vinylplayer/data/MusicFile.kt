@@ -11,5 +11,7 @@ data class MusicFile(
     val artwork: Bitmap?,
     val artworkData: ByteArray?,
     val durationMs: Long,
-    val filePath: String? = null
+    val filePath: String? = null,
+    /** When the file reached the device, in seconds; 0 if unknown. */
+    val dateAdded: Long = 0L
 )

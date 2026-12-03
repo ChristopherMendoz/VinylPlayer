@@ -234,6 +234,10 @@ class MusicPlayer(
         controller?.pause()
     }
 
+    fun play() {
+        controller?.play()
+    }
+
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
     }

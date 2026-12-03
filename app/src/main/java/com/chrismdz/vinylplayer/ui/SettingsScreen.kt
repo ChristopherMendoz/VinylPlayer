@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Subtitles
@@ -95,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.chrismdz.vinylplayer.data.LibraryFolder
 import com.chrismdz.vinylplayer.settings.AccentColor
 import com.chrismdz.vinylplayer.settings.AccentColorValue
 import com.chrismdz.vinylplayer.settings.AppSettings
@@ -122,12 +122,12 @@ enum class SettingsCategory(
     PLAYBACK(
         "Reproducción",
         "Continuidad, repetición y temporizador",
-        "reanudar sesión posición avance automático repetir aleatorio temporizador auriculares"
+        "reanudar sesión posición avance automático repetir aleatorio temporizador auriculares bluetooth desconexión pausa"
     ),
     LIBRARY(
         "Biblioteca musical",
         "Escaneo, canciones y metadatos",
-        "carpetas actualizar escanear canciones álbum artista orden archivos"
+        "carpetas incluir excluir actualizar escanear canciones álbum artista orden fecha recientes archivos"
     ),
     LYRICS(
         "Letras y traducción",
@@ -142,17 +142,17 @@ enum class SettingsCategory(
     AUDIO(
         "Audio y ecualizador",
         "Bandas y preajustes disponibles",
-        "sonido ecualizador bandas graves bass vocal plano normalización"
+        "sonido ecualizador bandas graves bass vocal plano"
     ),
     STORAGE(
         "Almacenamiento y permisos",
-        "Accesos y diagnóstico de biblioteca",
-        "permisos almacenamiento lectura audio notificaciones carpetas diagnóstico"
+        "Permisos de música y notificaciones",
+        "permisos almacenamiento lectura audio notificaciones"
     ),
     ABOUT(
         "Acerca de VinylPlayer",
         "Versión, créditos y restablecimiento",
-        "versión compilación github repositorio privacidad licencias créditos restablecer predeterminados"
+        "versión compilación github repositorio licencias créditos restablecer predeterminados"
     )
 }
 
@@ -211,6 +211,7 @@ fun SettingsScreen(
     songCount: Int,
     isLibraryLoading: Boolean,
     lastLibraryScanAt: Long?,
+    libraryFolders: List<LibraryFolder>,
     errorMessage: String?,
     onSettingsChange: (AppSettings) -> Unit,
     onRefreshLibrary: () -> Unit,
@@ -310,7 +311,7 @@ fun SettingsScreen(
                     when (page) {
                         SettingsCategory.APPEARANCE -> AppearanceSettings(settings, pageQuery, onSettingsChange, onRestoreAppearance)
                         SettingsCategory.PLAYBACK -> PlaybackSettings(settings, pageQuery, onSettingsChange, onStartSleepTimer, onCancelSleepTimer)
-                        SettingsCategory.LIBRARY -> LibrarySettings(settings, songCount, isLibraryLoading, lastLibraryScanAt, errorMessage, pageQuery, onSettingsChange, onRefreshLibrary)
+                        SettingsCategory.LIBRARY -> LibrarySettings(settings, songCount, isLibraryLoading, lastLibraryScanAt, libraryFolders, errorMessage, pageQuery, onSettingsChange, onRefreshLibrary)
                         SettingsCategory.LYRICS -> LyricsSettings(settings, pageQuery, onSettingsChange)
                         SettingsCategory.QUEUE -> QueueSettings(settings, pageQuery, onSettingsChange) { showClearConfirmation = true }
                         SettingsCategory.AUDIO -> AudioSettings(settings, equalizerSupported, pageQuery, onSettingsChange, onOpenEqualizer)
@@ -533,9 +534,13 @@ private fun PlaybackSettings(
             ActionSetting("Cancelar temporizador", "Detiene el temporizador activo.", "Cancelar", onCancelTimer)
         }
     }
-    if (matches(query, "Auriculares", "desconexión")) {
-        SettingsGroup("Próximamente") {
-            SettingNote("Pausa al desconectar auriculares", "Pendiente: el reproductor todavía no detecta la desconexión de auriculares.")
+    if (matches(query, "Auriculares", "desconexión", "Bluetooth")) {
+        SettingsGroup("Auriculares") {
+            SettingSwitch(
+                "Pausa al desconectar auriculares",
+                "Detiene la música al quitar el cable o perder la conexión Bluetooth.",
+                settings.pauseOnHeadphonesDisconnect
+            ) { onChange(settings.copy(pauseOnHeadphonesDisconnect = it)) }
         }
     }
 }
@@ -546,6 +551,7 @@ private fun LibrarySettings(
     songCount: Int,
     loading: Boolean,
     lastScanAt: Long?,
+    folders: List<LibraryFolder>,
     error: String?,
     query: String,
     onChange: (AppSettings) -> Unit,
@@ -577,9 +583,9 @@ private fun LibrarySettings(
             ActionSetting("Actualizar biblioteca", "Vuelve a leer los archivos de audio permitidos.", if (loading) "Actualizando" else "Actualizar", onRefresh, enabled = !loading)
         }
     }
-    if (matches(query, "Orden predeterminado", "título", "artista", "álbum", "Vista", "cuadrícula", "lista", "artistas", "álbumes")) {
+    if (matches(query, "Orden predeterminado", "título", "artista", "álbum", "fecha", "recientes", "Vista", "cuadrícula", "lista", "artistas", "álbumes")) {
         SettingsGroup("Organización") {
-            if (matches(query, "Orden predeterminado", "título", "artista", "álbum")) {
+            if (matches(query, "Orden predeterminado", "título", "artista", "álbum", "fecha", "recientes")) {
                 SegmentedSetting("Orden predeterminado", "Se aplica a la lista de canciones.", LibrarySortOrder.entries, settings.librarySortOrder, { it.title }) {
                     onChange(settings.copy(librarySortOrder = it))
                 }
@@ -596,13 +602,25 @@ private fun LibrarySettings(
             }
         }
     }
-    if (matches(query, "fecha", "más recientes", "Carpetas", "incluir", "excluir")) {
-        SettingsGroup("Próximamente") {
-            if (matches(query, "fecha", "más recientes")) {
-                SettingNote("Orden por fecha", "Pendiente: esta preferencia todavía no está integrada.")
-            }
-            if (matches(query, "Carpetas", "incluir", "excluir")) {
-                SettingNote("Carpetas incluidas y excluidas", "Pendiente: requiere seleccionar carpetas con el acceso seguro de Android.")
+    if (matches(query, "Carpetas", "incluir", "excluir")) {
+        // Folders are learned by scanning; a library saved by an older version has none yet.
+        LaunchedEffect(Unit) { if (folders.isEmpty() && !loading) onRefresh() }
+        SettingsGroup("Carpetas") {
+            if (folders.isEmpty()) {
+                SettingNote("Sin carpetas todavía", if (loading) "Leyendo la biblioteca…" else "Actualiza la biblioteca para verlas.")
+            } else {
+                SettingNote("Carpetas incluidas", "Desactiva una carpeta para dejar sus canciones fuera de la biblioteca. Los archivos no se tocan.")
+                folders.forEach { folder ->
+                    val songs = if (folder.songCount == 1) "1 canción" else "${folder.songCount} canciones"
+                    SettingSwitch(
+                        folder.name,
+                        "$songs · ${folder.path.removePrefix("/storage/emulated/0/")}",
+                        folder.path !in settings.excludedFolders
+                    ) { included ->
+                        val excluded = settings.excludedFolders
+                        onChange(settings.copy(excludedFolders = if (included) excluded - folder.path else excluded + folder.path))
+                    }
+                }
             }
         }
     }
@@ -712,11 +730,6 @@ private fun QueueSettings(settings: AppSettings, query: String, onChange: (AppSe
             ActionSetting("Limpiar canciones pendientes", "Conserva la canción que se está reproduciendo.", "Limpiar", onClearPending, destructive = true)
         }
     }
-    if (matches(query, "Nuevo álbum o lista", "comportamiento")) {
-        SettingsGroup("Próximamente") {
-            SettingNote("Al abrir otra lista o álbum", "Pendiente: el comportamiento actual reemplaza la fila desde la biblioteca.")
-        }
-    }
 }
 
 @Composable
@@ -737,11 +750,6 @@ private fun AudioSettings(
             } else {
                 SettingNote("Ecualizador no disponible", "El dispositivo no confirmó compatibilidad con el efecto de audio.", icon = Icons.Default.ErrorOutline)
             }
-        }
-    }
-    if (matches(query, "Normalización", "graves", "efectos")) {
-        SettingsGroup("Próximamente") {
-            SettingNote("Normalización y otros efectos", "Pendiente: no están disponibles en el motor de audio actual.")
         }
     }
 }
@@ -780,11 +788,6 @@ private fun StorageSettings(context: Context, query: String, permissionRevision:
             ActionSetting("Ajustes de la aplicación", "Abre los permisos de VinylPlayer en Android.", "Abrir", openSettings)
         }
     }
-    if (matches(query, "Carpetas", "diagnóstico", "tamaño de biblioteca")) {
-        SettingsGroup("Próximamente") {
-            SettingNote("Accesos a carpetas", "Pendiente: todavía no se administran permisos SAF por carpeta.")
-        }
-    }
 }
 
 @Composable
@@ -807,11 +810,6 @@ private fun AboutSettings(context: Context, query: String, onReset: () -> Unit) 
             ActionSetting("Licencia de Jaudiotagger", "Atribución y licencia del escritor de etiquetas.", "Ver", onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Kaned1as/jaudiotagger/blob/master/license.txt")))
             })
-        }
-    }
-    if (matches(query, "Privacidad", "contacto", "historial")) {
-        SettingsGroup("Próximamente") {
-            SettingNote("Privacidad, contacto e historial", "Pendiente: el proyecto no define enlaces oficiales para estas opciones.")
         }
     }
     if (matches(query, "Restablecer ajustes", "predeterminados")) {
@@ -1076,37 +1074,24 @@ private fun ActionSetting(
     }
 }
 
-/**
- * Informational row. Notes starting with "Pendiente:" are shown as upcoming features with a
- * "Próximamente" badge and no interaction.
- */
+/** Informational row, without interaction. */
 @Composable
 private fun SettingNote(title: String, description: String, icon: ImageVector? = null) {
-    val pending = description.startsWith("Pendiente")
     Row(
         Modifier.fillMaxWidth().padding(horizontal = VinylSpacing.md, vertical = VinylSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VinylSpacing.sm)
     ) {
         Icon(
-            icon ?: if (pending) Icons.Default.Schedule else Icons.Default.Info,
+            icon ?: Icons.Default.Info,
             null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VinylSpacing.xs)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (pending) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (pending) StatusBadge("Próximamente", MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                description.removePrefix("Pendiente:").trim().replaceFirstChar { it.uppercase() },
+                description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

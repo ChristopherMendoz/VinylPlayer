@@ -32,7 +32,8 @@ enum class QueueAddBehavior(val title: String) {
 enum class LibrarySortOrder(val title: String) {
     TITLE("Título"),
     ARTIST("Artista"),
-    ALBUM("Álbum")
+    ALBUM("Álbum"),
+    RECENT("Recientes")
 }
 
 /** How the album and artist collections are laid out in the library. */
@@ -74,5 +75,8 @@ data class AppSettings(
     val lyricsPreviousLines: Int = 2,
     val lyricsNextLines: Int = 4,
     val globalLyricsOffsetMs: Long = 0L,
-    val equalizerEnabled: Boolean = true
+    val equalizerEnabled: Boolean = true,
+    val pauseOnHeadphonesDisconnect: Boolean = true,
+    /** Folders whose songs are left out of the library. */
+    val excludedFolders: Set<String> = emptySet()
 )

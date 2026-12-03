@@ -30,7 +30,9 @@ class SettingsPreferences(context: Context) {
         lyricsPreviousLines = preferences.getInt("lyrics_previous_lines", 2).coerceIn(0, 8),
         lyricsNextLines = preferences.getInt("lyrics_next_lines", 4).coerceIn(0, 12),
         globalLyricsOffsetMs = preferences.getLong("global_lyrics_offset_ms", 0L).coerceIn(-600_000L, 600_000L),
-        equalizerEnabled = preferences.getBoolean("eq_enabled", true)
+        equalizerEnabled = preferences.getBoolean("eq_enabled", true),
+        pauseOnHeadphonesDisconnect = preferences.getBoolean(PAUSE_ON_DISCONNECT_KEY, true),
+        excludedFolders = preferences.getStringSet("excluded_folders", null).orEmpty().toSet()
     )
 
     fun save(settings: AppSettings) {
@@ -62,6 +64,8 @@ class SettingsPreferences(context: Context) {
             .putInt("lyrics_next_lines", settings.lyricsNextLines.coerceIn(0, 12))
             .putLong("global_lyrics_offset_ms", settings.globalLyricsOffsetMs.coerceIn(-600_000L, 600_000L))
             .putBoolean("eq_enabled", settings.equalizerEnabled)
+            .putBoolean(PAUSE_ON_DISCONNECT_KEY, settings.pauseOnHeadphonesDisconnect)
+            .putStringSet("excluded_folders", settings.excludedFolders)
             .apply()
     }
 
@@ -103,6 +107,7 @@ class SettingsPreferences(context: Context) {
 
     companion object {
         const val PREFERENCES_NAME = "vinylplayer_settings"
+        const val PAUSE_ON_DISCONNECT_KEY = "pause_on_headphones"
 
         private val RESETTABLE_KEYS = listOf(
             "theme_mode", "accent_color", "custom_accent_argb", "player_background", "tonearm_animation",
@@ -110,7 +115,7 @@ class SettingsPreferences(context: Context) {
             "keep_queue_between_sessions", "queue_add_behavior", "allow_queue_duplicates",
             "lyrics_enabled", "lyrics_translation_enabled", "translation_language",
             "lyrics_font_size_sp", "lyrics_bold_text", "lyrics_previous_lines", "lyrics_next_lines",
-            "global_lyrics_offset_ms", "eq_enabled",
+            "global_lyrics_offset_ms", "eq_enabled", PAUSE_ON_DISCONNECT_KEY, "excluded_folders",
             "eq_band_0", "eq_band_1", "eq_band_2", "eq_band_3", "eq_band_4"
         )
     }
