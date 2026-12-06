@@ -117,7 +117,7 @@ enum class SettingsCategory(
     APPEARANCE(
         "Apariencia y personalización",
         "Tema, color, fondo y letras",
-        "oscuro claro sistema dorado rojo personalizado hexadecimal cualquier color colores de portada desenfocada sólido brazo fonocaptor tipografía letras tamaño"
+        "oscuro claro sistema dorado rojo personalizado hexadecimal cualquier color colores de portada desenfocada sólido brazo fonocaptor tipografía letras tamaño waveform barra progreso ondas frecuencia visualizador vinilo"
     ),
     PLAYBACK(
         "Reproducción",
@@ -455,7 +455,7 @@ private fun AppearanceSettings(settings: AppSettings, query: String, onChange: (
             }
         }
     }
-    if (matches(query, "Fondo del reproductor", "Portada desenfocada", "Color sólido", "Colores de portada", "Animar brazo fonocaptor", "brazo", "vinilo")) {
+    if (matches(query, "Fondo del reproductor", "Portada desenfocada", "Color sólido", "Colores de portada", "Animar brazo fonocaptor", "brazo", "vinilo", "Waveform", "barra de progreso", "Ondas de frecuencia", "visualizador")) {
         SettingsGroup("Reproductor") {
             if (matches(query, "Fondo del reproductor", "Portada desenfocada", "Color sólido", "Colores de portada")) {
                 SegmentedSetting(
@@ -469,6 +469,20 @@ private fun AppearanceSettings(settings: AppSettings, query: String, onChange: (
                     if (settings.tonearmAnimationEnabled) "Se retira al pausar y baja al reproducir." else "Permanece sobre el vinilo al pausar.",
                     settings.tonearmAnimationEnabled
                 ) { onChange(settings.copy(tonearmAnimationEnabled = it)) }
+            }
+            if (matches(query, "Waveform en barra de progreso", "barra de progreso", "visualizador", "audio")) {
+                SettingSwitch(
+                    "Waveform en barra de progreso",
+                    "Muestra barras dinámicas que reaccionan al audio en la barra de reproducción",
+                    settings.waveformProgressEnabled
+                ) { onChange(settings.copy(waveformProgressEnabled = it)) }
+            }
+            if (matches(query, "Ondas de frecuencia del vinilo", "vinilo", "visualizador", "audio")) {
+                SettingSwitch(
+                    "Ondas de frecuencia del vinilo",
+                    "Muestra ondas de audio a ambos lados del disco durante la reproducción",
+                    settings.vinylWavesEnabled
+                ) { onChange(settings.copy(vinylWavesEnabled = it)) }
             }
         }
     }
@@ -746,7 +760,7 @@ private fun AudioSettings(
                 SettingSwitch("Ecualizador", "Activa las bandas de audio integradas.", settings.equalizerEnabled) {
                     onChange(settings.copy(equalizerEnabled = it))
                 }
-                ActionSetting("Bandas y preajustes", "Ajusta las cinco bandas disponibles.", "Abrir", onOpenEqualizer)
+                ActionSetting("Bandas y preajustes", "Ajusta las bandas y los preajustes que ofrece el dispositivo.", "Abrir", onOpenEqualizer)
             } else {
                 SettingNote("Ecualizador no disponible", "El dispositivo no confirmó compatibilidad con el efecto de audio.", icon = Icons.Default.ErrorOutline)
             }

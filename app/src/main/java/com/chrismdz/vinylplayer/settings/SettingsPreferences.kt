@@ -12,6 +12,8 @@ class SettingsPreferences(context: Context) {
         customAccentArgb = if (preferences.contains("custom_accent_argb")) preferences.getInt("custom_accent_argb", 0xFFE4B45B.toInt()) else null,
         playerBackground = preferences.enumValue("player_background", PlayerBackground.BLURRED_COVER),
         tonearmAnimationEnabled = preferences.getBoolean("tonearm_animation", true),
+        waveformProgressEnabled = preferences.getBoolean("waveform_progress", true),
+        vinylWavesEnabled = preferences.getBoolean("vinyl_waves", true),
         resumeLastSession = preferences.getBoolean("resume_last_session", true),
         autoAdvance = preferences.getBoolean("auto_advance", true),
         repeatMode = preferences.enumValue("repeat_mode", RepeatMode.OFF),
@@ -45,6 +47,8 @@ class SettingsPreferences(context: Context) {
             }
             .putString("player_background", settings.playerBackground.name)
             .putBoolean("tonearm_animation", settings.tonearmAnimationEnabled)
+            .putBoolean("waveform_progress", settings.waveformProgressEnabled)
+            .putBoolean("vinyl_waves", settings.vinylWavesEnabled)
             .putBoolean("resume_last_session", settings.resumeLastSession)
             .putBoolean("auto_advance", settings.autoAdvance)
             .putString("repeat_mode", settings.repeatMode.name)
@@ -76,6 +80,8 @@ class SettingsPreferences(context: Context) {
             customAccentArgb = null,
             playerBackground = AppSettings().playerBackground,
             tonearmAnimationEnabled = AppSettings().tonearmAnimationEnabled,
+            waveformProgressEnabled = AppSettings().waveformProgressEnabled,
+            vinylWavesEnabled = AppSettings().vinylWavesEnabled,
             lyricsFontSizeSp = AppSettings().lyricsFontSizeSp,
             lyricsBoldText = AppSettings().lyricsBoldText
         )
@@ -85,6 +91,8 @@ class SettingsPreferences(context: Context) {
             .remove("custom_accent_argb")
             .putString("player_background", updated.playerBackground.name)
             .putBoolean("tonearm_animation", updated.tonearmAnimationEnabled)
+            .putBoolean("waveform_progress", updated.waveformProgressEnabled)
+            .putBoolean("vinyl_waves", updated.vinylWavesEnabled)
             .putInt("lyrics_font_size_sp", updated.lyricsFontSizeSp)
             .putBoolean("lyrics_bold_text", updated.lyricsBoldText)
             .apply()

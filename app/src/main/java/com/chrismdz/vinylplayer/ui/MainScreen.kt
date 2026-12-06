@@ -115,8 +115,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -171,6 +171,8 @@ import com.chrismdz.vinylplayer.data.Lyrics
 import com.chrismdz.vinylplayer.data.LyricsStatus
 import com.chrismdz.vinylplayer.data.AudioTagWriter
 import com.chrismdz.vinylplayer.data.QueueEntry
+import com.chrismdz.vinylplayer.data.ArtistCredit
+import com.chrismdz.vinylplayer.data.parseArtistCredits
 import com.chrismdz.vinylplayer.data.parseSyncedLyrics
 import com.chrismdz.vinylplayer.data.Playlist
 import com.chrismdz.vinylplayer.data.playlistimport.PlaylistImportManager
@@ -436,6 +438,19 @@ fun MainScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            fun openAlbum(album: String) {
+                searchQuery = ""
+                selectedArtistId = null
+                libraryTabName = LibraryTab.ALBUMS.name
+                selectedAlbumName = album
+            }
+            fun openArtist(artistId: String) {
+                searchQuery = ""
+                selectedAlbumName = null
+                libraryTabName = LibraryTab.ARTISTS.name
+                selectedArtistId = artistId
+            }
+
             when (currentView) {
                 MainView.LIBRARY -> LibraryView(
                     state = state,
@@ -472,20 +487,10 @@ fun MainScreen(
                     onAddSongsToPlaylist = viewModel::addSongsToPlaylist,
                     onSkipPrevious = { viewModel.skipPrevious(forceTrack = true) },
                     onSkipNext = viewModel::skipNext,
-                    onOpenAlbum = { album ->
-                        searchQuery = ""
-                        selectedArtistId = null
-                        libraryTabName = LibraryTab.ALBUMS.name
-                        selectedAlbumName = album
-                    },
+                    onOpenAlbum = ::openAlbum,
                     onAlbumSelected = { selectedAlbumName = it },
                     onArtistSelected = { selectedArtistId = it },
-                    onOpenArtist = { artistId ->
-                        searchQuery = ""
-                        selectedAlbumName = null
-                        libraryTabName = LibraryTab.ARTISTS.name
-                        selectedArtistId = artistId
-                    },
+                    onOpenArtist = ::openArtist,
                     onCreatePlaylist = viewModel::createPlaylist,
                     onRemoveFromPlaylistAt = viewModel::removeFromPlaylistAt,
                     onDeletePlaylist = viewModel::deletePlaylist,
@@ -558,6 +563,8 @@ fun MainScreen(
                         file = file,
                         errorMessage = state.songTagErrorMessage,
                         onBack = { currentView = infoReturnView },
+                        onOpenAlbum = { album -> openAlbum(album); currentView = MainView.LIBRARY },
+                        onOpenArtist = { artistId -> openArtist(artistId); currentView = MainView.LIBRARY },
                         onEditTags = { updatedFile, title, artist, album ->
                             viewModel.editSongTags(updatedFile, title, artist, album) { pendingIntent ->
                                 pendingTagWriteIntent = pendingIntent
@@ -746,8 +753,11 @@ fun MainScreen(
         )
     }
     if (showSleepDialog) {
-        SleepTimerDialog(
-            onSelect = { minutes -> viewModel.startSleepTimer(minutes); showSleepDialog = false },
+        SleepTimerSheet(
+            song = state.musicFile,
+            onStart = { minutes -> viewModel.startSleepTimer(minutes) },
+            onStartAtEndOfTrack = viewModel::startSleepTimerAtEndOfTrack,
+            onCancel = viewModel::cancelSleepTimer,
             onDismiss = { showSleepDialog = false }
         )
     }
@@ -2657,15 +2667,24 @@ private fun PlayerView(
                         onShare = onShareLyrics
                     )
                 }
-                Slider(
-                    value = progress(playbackPositionMs, state.durationMs),
-                    onValueChange = {
-                        onSeek(it)
-                        followLyrics = true
-                    },
-                    modifier = Modifier.fillMaxWidth().height(28.dp),
-                    colors = playerSliderColors()
-                )
+                val seekFromBar: (Float) -> Unit = {
+                    onSeek(it)
+                    followLyrics = true
+                }
+                if (state.waveformProgressEnabled) {
+                    SpectrumSeekBar(
+                        progress = progress(playbackPositionMs, state.durationMs),
+                        onSeek = seekFromBar,
+                        spectrum = rememberSmoothedSpectrum(true, state.isPlaying, state.currentQueueEntryId)
+                    )
+                } else {
+                    Slider(
+                        value = progress(playbackPositionMs, state.durationMs),
+                        onValueChange = seekFromBar,
+                        modifier = Modifier.fillMaxWidth().height(28.dp),
+                        colors = playerSliderColors()
+                    )
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween) {
                     Text(formatTime(playbackPositionMs), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f), style = MaterialTheme.typography.labelMedium)
                     Text(formatTime(state.durationMs), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f), style = MaterialTheme.typography.labelMedium)
@@ -2705,6 +2724,12 @@ private fun CoverPlayerContent(
     onQueue: () -> Unit,
     onShareLyrics: () -> Unit = {}
 ) {
+    // One analysis for both visualizers; none at all when both are off.
+    val spectrum = rememberSmoothedSpectrum(
+        enabled = state.waveformProgressEnabled || state.vinylWavesEnabled,
+        playing = state.isPlaying,
+        songKey = state.currentQueueEntryId
+    )
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().padding(vertical = VinylSpacing.md),
@@ -2715,6 +2740,7 @@ private fun CoverPlayerContent(
                 artwork = file.artwork,
                 isPlaying = state.isPlaying,
                 tonearmAnimationEnabled = state.tonearmAnimationEnabled,
+                spectrum = if (state.vinylWavesEnabled) spectrum else null,
                 modifier = Modifier.size(side)
             )
         }
@@ -2751,12 +2777,16 @@ private fun CoverPlayerContent(
             }
         }
         Spacer(Modifier.height(VinylSpacing.sm))
-        Slider(
-            value = progress(positionMs, state.durationMs),
-            onValueChange = onSeek,
-            modifier = Modifier.fillMaxWidth().height(28.dp),
-            colors = playerSliderColors()
-        )
+        if (state.waveformProgressEnabled) {
+            SpectrumSeekBar(progress = progress(positionMs, state.durationMs), onSeek = onSeek, spectrum = spectrum)
+        } else {
+            Slider(
+                value = progress(positionMs, state.durationMs),
+                onValueChange = onSeek,
+                modifier = Modifier.fillMaxWidth().height(28.dp),
+                colors = playerSliderColors()
+            )
+        }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Text(formatTime(positionMs), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             Text(formatTime(state.durationMs), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -3008,10 +3038,15 @@ private fun SongInfoView(
     file: MusicFile,
     errorMessage: String?,
     onBack: () -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (artistId: String) -> Unit,
     onEditTags: (MusicFile, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
     var editField by remember(file.uri) { mutableStateOf<SongTagField?>(null) }
+    var showArtistChoice by remember(file.uri) { mutableStateOf(false) }
+    val credits = remember(file.artist) { parseArtistCredits(file.artist) }
+    val hasAlbum = file.album.isNotBlank() && file.album.lowercase() !in setOf("álbum desconocido", "<unknown>")
     val canEditTags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && AudioTagWriter.supportsFileName(file.filePath)
     val fileSize = remember(file.uri) {
         runCatching {
@@ -3036,8 +3071,21 @@ private fun SongInfoView(
             )
         }
         InfoEntry("Título de la canción", file.title, canEditTags, onClick = { editField = SongTagField.TITLE })
-        InfoEntry("Artista", file.artist, canEditTags, onClick = { editField = SongTagField.ARTIST })
-        InfoEntry("Álbum", file.album, canEditTags, onClick = { editField = SongTagField.ALBUM })
+        // Opening goes to the artist or the album; the pencil edits the tag. Without something to open, the entry edits.
+        InfoEntry(
+            "Artista", file.artist, showArrow = credits.isNotEmpty(),
+            onEdit = if (credits.isNotEmpty() && canEditTags) ({ editField = SongTagField.ARTIST }) else null,
+            onClick = when {
+                credits.size == 1 -> ({ onOpenArtist(credits.first().artistId) })
+                credits.size > 1 -> ({ showArtistChoice = true })
+                else -> ({ editField = SongTagField.ARTIST })
+            }
+        )
+        InfoEntry(
+            "Álbum", file.album, showArrow = hasAlbum,
+            onEdit = if (hasAlbum && canEditTags) ({ editField = SongTagField.ALBUM }) else null,
+            onClick = if (hasAlbum) ({ onOpenAlbum(file.album) }) else ({ editField = SongTagField.ALBUM })
+        )
         if (!canEditTags) {
             Text(
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) "La edición segura de etiquetas requiere Android 10 o posterior."
@@ -3055,6 +3103,12 @@ private fun SongInfoView(
         Spacer(Modifier.height(20.dp))
         TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) { Text("Volver") }
     }
+    if (showArtistChoice) {
+        ArtistChoiceSheet(credits, onDismiss = { showArtistChoice = false }) { artistId ->
+            showArtistChoice = false
+            onOpenArtist(artistId)
+        }
+    }
     editField?.let { field ->
         val initial = when (field) {
             SongTagField.TITLE -> file.title
@@ -3069,6 +3123,36 @@ private fun SongInfoView(
                 if (field == SongTagField.ALBUM) value else file.album
             )
             editField = null
+        }
+    }
+}
+
+/** The artists of a song with several: choosing one opens it. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ArtistChoiceSheet(credits: List<ArtistCredit>, onDismiss: () -> Unit, onSelect: (artistId: String) -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Text("Artistas", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp))
+            Text(
+                "Elige uno para abrirlo", fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            credits.forEach { credit ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onSelect(credit.artistId) }.padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(credit.name, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("›", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), fontSize = 26.sp)
+                }
+            }
         }
     }
 }
@@ -3100,7 +3184,9 @@ private fun InfoEntry(
     value: String,
     showArrow: Boolean = false,
     onClick: (() -> Unit)? = null,
-    valueMaxLines: Int = 2
+    valueMaxLines: Int = 2,
+    /** A pencil beside the entry, for what the entry itself does not do. */
+    onEdit: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 13.dp),
@@ -3111,6 +3197,11 @@ private fun InfoEntry(
             if (value.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(value, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f), fontSize = 15.sp, maxLines = valueMaxLines)
+            }
+        }
+        onEdit?.let {
+            IconButton(onClick = it) {
+                Icon(Icons.Default.Edit, "Editar ${label.lowercase()}", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
             }
         }
         if (showArrow) Text("›", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), fontSize = 32.sp)
@@ -3527,7 +3618,7 @@ private fun PlayerOptionsDialog(
 ) {
     OptionsSheet(onDismiss = onDismiss, file = file) {
         SheetSectionLabel("Reproducción")
-        MenuAction("Apagado automático", onSleepTimer, icon = Icons.Default.Timer)
+        MenuAction("Temporizador", onSleepTimer, icon = Icons.Default.Timer)
         MenuAction("Velocidad", onSpeed, icon = Icons.Default.Speed)
         MenuAction("Ecualizador", onEqualizer, icon = Icons.Default.GraphicEq)
         if (file != null) {
@@ -3708,37 +3799,6 @@ private fun SpeedDialog(onSelect: (Float) -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun SleepTimerDialog(onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
-    var selected by remember { mutableStateOf(0) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-            Text("Apagado automático", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(if (selected == 0) "Desactivado" else "$selected min", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp))
-            Slider(
-                value = selected.toFloat(),
-                onValueChange = { selected = it.roundToInt().coerceIn(0, 90) },
-                valueRange = 0f..90f,
-                steps = 89,
-                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color(0xFFFF6B6B), activeTrackColor = Color(0xFFFF6B6B))
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(0, 30, 60, 90).forEach { option -> Text(if (option == 0) "Desactivado" else "$option min", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancelar", color = Color(0xFFFF6B6B)) }
-                TextButton(onClick = { onSelect(selected) }) { Text("Finalizado", color = Color(0xFFFF6B6B)) }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-
 private fun shareFile(context: Context, file: MusicFile) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "audio/mpeg"
@@ -3758,62 +3818,6 @@ private fun setAsRingtone(context: Context, file: MusicFile) {
 private fun openEqualizer(context: Context) {
     runCatching {
         context.startActivity(Intent("android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL"))
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun EqualizerDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val preferences = remember { context.getSharedPreferences("vinylplayer_settings", Context.MODE_PRIVATE) }
-    val bands = remember { mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f)) }
-    val labels = listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz")
-    fun saveValues(values: List<Float>) {
-        bands.value = values
-        preferences.edit().apply {
-            values.forEachIndexed { index, value -> putInt("eq_band_$index", (value * 1000).toInt()) }
-        }.apply()
-    }
-    LaunchedEffect(Unit) {
-        bands.value = labels.indices.map { preferences.getInt("eq_band_$it", 0) / 1000f }
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-            Text("Ecualizador", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Ajusta el sonido de esta reproducción", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f), fontSize = 13.sp)
-            Spacer(Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                labels.forEachIndexed { index, label ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, modifier = Modifier.width(58.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f))
-                        Slider(
-                            value = bands.value[index],
-                            onValueChange = { value -> saveValues(bands.value.toMutableList().also { it[index] = value }) },
-                            valueRange = -1f..1f,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Plano", "Bass", "Vocal").forEach { preset ->
-                    TextButton(onClick = {
-                        saveValues(when (preset) {
-                            "Bass" -> listOf(0.75f, 0.45f, 0f, -0.2f, -0.2f)
-                            "Vocal" -> listOf(-0.25f, 0f, 0.55f, 0.65f, 0.25f)
-                            else -> listOf(0f, 0f, 0f, 0f, 0f)
-                        })
-                    }, modifier = Modifier.weight(1f)) { Text(preset) }
-                }
-            }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cerrar") }
-            Spacer(Modifier.height(12.dp))
-        }
     }
 }
 

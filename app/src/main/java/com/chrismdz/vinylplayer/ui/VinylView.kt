@@ -43,10 +43,12 @@ import kotlin.math.hypot
  * below the composable is drawing only.
  */
 @Composable
-fun VinylView(
+internal fun VinylView(
     artwork: Bitmap?,
     isPlaying: Boolean,
     tonearmAnimationEnabled: Boolean,
+    /** When given, frequency waves are drawn on the still rings of the record, at both sides of the label. */
+    spectrum: SmoothedSpectrum? = null,
     modifier: Modifier = Modifier
 ) {
     val rotation = remember { Animatable(0f) }
@@ -91,6 +93,7 @@ fun VinylView(
             )
         }
         Spacer(Modifier.fillMaxSize().vinylRecordSurface())
+        if (spectrum != null) VinylSideWaves(spectrum, Modifier.fillMaxSize())
 
         // Center label: same size (45 % of the diameter) and the only rotating part, as before.
         Box(

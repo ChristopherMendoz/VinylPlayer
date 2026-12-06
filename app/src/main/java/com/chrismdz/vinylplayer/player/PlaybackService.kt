@@ -1,7 +1,12 @@
 package com.chrismdz.vinylplayer.player
 
-import android.media.audiofx.Equalizer
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.chrismdz.vinylplayer.listening.data.PlaybackListeningMonitor
@@ -10,41 +15,27 @@ import com.chrismdz.vinylplayer.settings.SettingsPreferences
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
-    private var equalizer: Equalizer? = null
     private var listeningMonitor: PlaybackListeningMonitor? = null
-    private val equalizerPreferences by lazy { getSharedPreferences("vinylplayer_settings", MODE_PRIVATE) }
-    private val equalizerListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "eq_enabled" || key?.startsWith("eq_band_") == true) applyEqualizer()
+    private val settingsPreferences by lazy { getSharedPreferences("vinylplayer_settings", MODE_PRIVATE) }
+    private val settingsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == SettingsPreferences.PAUSE_ON_DISCONNECT_KEY) applyNoisyHandling()
     }
 
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this, SpectrumRenderersFactory(this)).build()
         applyNoisyHandling()
         listeningMonitor = PlaybackListeningMonitor(this, player!!).also { it.start() }
-        equalizer = runCatching {
-            Equalizer(0, player!!.audioSessionId).apply { enabled = true }
-        }.getOrNull()
-        equalizerPreferences.edit().putBoolean("eq_supported", equalizer != null).apply()
-        equalizerPreferences.registerOnSharedPreferenceChangeListener(equalizerListener)
-        applyEqualizer()
+        // Follows the player's audio session for as long as this service lives.
+        EqualizerController.bind(this, player!!)
+        SleepTimerController.bind(player!!)
+        settingsPreferences.registerOnSharedPreferenceChangeListener(settingsListener)
         mediaSession = MediaSession.Builder(this, player!!).build()
     }
 
     /** Pauses when headphones are unplugged or disconnected, so the music doesn't jump to the speaker. */
     private fun applyNoisyHandling() {
-        player?.setHandleAudioBecomingNoisy(equalizerPreferences.getBoolean(SettingsPreferences.PAUSE_ON_DISCONNECT_KEY, true))
-    }
-
-    private fun applyEqualizer() {
-        val effect = equalizer ?: return
-        runCatching { effect.enabled = equalizerPreferences.getBoolean("eq_enabled", true) }
-        val bands = effect.numberOfBands.toInt()
-        for (index in 0 until bands.coerceAtMost(5)) {
-            val value = equalizerPreferences.getInt("eq_band_$index", 0).coerceIn(-1000, 1000)
-            runCatching { effect.setBandLevel(index.toShort(), value.toShort()) }
-        }
+        player?.setHandleAudioBecomingNoisy(settingsPreferences.getBoolean(SettingsPreferences.PAUSE_ON_DISCONNECT_KEY, true))
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -52,8 +43,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        equalizerPreferences.unregisterOnSharedPreferenceChangeListener(equalizerListener)
-        equalizer?.release()
+        settingsPreferences.unregisterOnSharedPreferenceChangeListener(settingsListener)
+        EqualizerController.unbind()
+        SleepTimerController.unbind()
         // Before releasing the player: the monitor reads the final position.
         listeningMonitor?.stop()
         listeningMonitor = null
@@ -63,4 +55,18 @@ class PlaybackService : MediaSessionService() {
         player = null
         super.onDestroy()
     }
+}
+
+/**
+ * The default renderers, with the spectrum analyzer in the audio pipeline. The audio itself is not
+ * changed: the analyzer only watches the buffers on their way to the speaker.
+ */
+@OptIn(UnstableApi::class)
+private class SpectrumRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(AudioSpectrum.processor))
+            .build()
 }

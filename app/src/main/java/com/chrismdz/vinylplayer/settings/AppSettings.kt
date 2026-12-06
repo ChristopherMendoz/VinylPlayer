@@ -57,6 +57,10 @@ data class AppSettings(
     val customAccentArgb: Int? = null,
     val playerBackground: PlayerBackground = PlayerBackground.BLURRED_COVER,
     val tonearmAnimationEnabled: Boolean = true,
+    /** Seek bar drawn as bars that follow the music. */
+    val waveformProgressEnabled: Boolean = true,
+    /** Frequency waves on both sides of the record. */
+    val vinylWavesEnabled: Boolean = true,
     val resumeLastSession: Boolean = true,
     val autoAdvance: Boolean = true,
     val repeatMode: RepeatMode = RepeatMode.OFF,

@@ -40,6 +40,7 @@ import com.chrismdz.vinylplayer.data.RoomLyricsRepository
 import com.chrismdz.vinylplayer.ui.lyricsshare.ShareCovers
 import com.chrismdz.vinylplayer.data.VinylDatabase
 import com.chrismdz.vinylplayer.player.MusicPlayer
+import com.chrismdz.vinylplayer.player.SleepTimerController
 import com.chrismdz.vinylplayer.settings.AppSettings
 import com.chrismdz.vinylplayer.settings.LibrarySortOrder
 import com.chrismdz.vinylplayer.settings.QueueAddBehavior
@@ -52,6 +53,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -100,6 +103,8 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean get() = appSettings.shuffleEnabled
     val repeatMode: RepeatMode get() = sessionRepeatMode ?: appSettings.repeatMode
     val tonearmAnimationEnabled: Boolean get() = appSettings.tonearmAnimationEnabled
+    val waveformProgressEnabled: Boolean get() = appSettings.waveformProgressEnabled
+    val vinylWavesEnabled: Boolean get() = appSettings.vinylWavesEnabled
 }
 
 /** Steps of the playlist import flow; kept outside [PlayerUiState] so progress does not recompose the library. */
@@ -223,7 +228,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var positionJob: Job? = null
     private var libraryJob: Job? = null
     private var lyricsJob: Job? = null
-    private var sleepTimerJob: Job? = null
+    // The timer lives in the playback service; this only reacts to it stopping the music.
+    private val sleepTimerWatcher: Job = viewModelScope.launch {
+        SleepTimerController.state.map { it.completions }.distinctUntilChanged().drop(1).collect {
+            // The timer's pause must survive leaving Vinyl Wrapped.
+            previewHold = null
+        }
+    }
     /** Set while Vinyl Wrapped keeps the user's music paused; names the queue entry it paused. */
     private var previewHold: PreviewHold? = null
 
@@ -1789,21 +1800,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun startSleepTimer(minutes: Int) {
-        sleepTimerJob?.cancel()
-        if (minutes <= 0) return
-        sleepTimerJob = viewModelScope.launch {
-            delay(minutes * 60_000L)
-            // The timer's pause must survive leaving Vinyl Wrapped.
-            previewHold = null
-            musicPlayer?.pause()
-        }
-    }
+    /** True when the timer started; false for an invalid duration or while there is no player. */
+    fun startSleepTimer(minutes: Int): Boolean = SleepTimerController.startCountdown(minutes)
 
-    fun cancelSleepTimer() {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-    }
+    /** Stops the music when the current song ends. False when there is no song to wait for. */
+    fun startSleepTimerAtEndOfTrack(): Boolean = SleepTimerController.startEndOfTrack()
+
+    fun cancelSleepTimer() = SleepTimerController.cancel()
 
     private fun saveLibraryCache(files: List<MusicFile>) {
         libraryCacheJob?.cancel()
@@ -2003,8 +2006,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         positionJob = null
         lyricsJob?.cancel()
         lyricsJob = null
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
         musicPlayer?.release()
         musicPlayer = null
         // Lets initialize() build a new player when the activity is recreated with this ViewModel.
