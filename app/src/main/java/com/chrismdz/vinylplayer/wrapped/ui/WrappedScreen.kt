@@ -14,6 +14,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,11 +32,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -175,6 +181,14 @@ private fun Stories(
     val scope = rememberCoroutineScope()
     var showIndex by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage) { onStoryChanged(pager.currentPage) }
+    // The only timer: it follows the story at rest and moves on when its time is over.
+    val controller = remember(stories) { WrappedStoryController(stories) { storyConfig(it, summary) } }
+    LifecycleResumeEffect(controller) {
+        controller.inBackground = false
+        onPauseOrDispose { controller.inBackground = true }
+    }
+    // An open menu is a reader's decision: the time waits for it.
+    LaunchedEffect(showIndex) { controller.menuOpen = showIndex }
     // The interactive stories and the closing cards choose what sounds; the artist of the year is
     // accompanied by that artist alone, and every other story gets its own background song.
     val resting = stories[pager.settledPage.coerceIn(0, stories.lastIndex)]
@@ -189,6 +203,9 @@ private fun Stories(
 
     fun goTo(page: Int) {
         if (page in stories.indices) scope.launch { pager.animateScrollToPage(page) }
+    }
+    LaunchedEffect(controller, pager.settledPage, controller.innerIndex(pager.settledPage), controller.restart) {
+        controller.run(pager.settledPage) { goTo(pager.settledPage + 1) }
     }
     val actions = StoryActions(
         onOpenRanking = { onNavigate(Destination.Ranking(it)) },
@@ -206,26 +223,50 @@ private fun Stories(
     }
 
     // Stories fill the screen and go from top to bottom; the header and footer float over them.
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(controller) {
+            // Holding the screen pauses the time. It only watches: every gesture still reaches the stories.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    controller.touching = event.changes.any { it.pressed }
+                }
+            }
+        }
+    ) {
         VerticalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
             // A short drag is enough; by default half the screen had to be crossed.
             flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.12f)
         ) { page ->
-            StoryPage(
-                stories[page], summary, art, audio,
-                active = pager.currentPage == page,
-                settled = pager.settledPage == page,
-                actions = actions
-            )
+            val gate = remember(controller, page) { StoryGate(controller, page) }
+            CompositionLocalProvider(LocalStoryGate provides gate) {
+                StoryPage(
+                    stories[page], summary, art, audio,
+                    active = pager.currentPage == page,
+                    settled = pager.settledPage == page,
+                    actions = actions
+                )
+            }
         }
+        StoryProgressBar(
+            controller, pager.currentPage.coerceIn(0, stories.lastIndex),
+            Modifier.align(Alignment.TopCenter).padding(horizontal = VinylSpacing.sm, vertical = 4.dp)
+        )
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(StoryTop).padding(horizontal = VinylSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver a mis resúmenes", tint = Color.White) }
             NowPlayingPill(audio, WrappedFormat.title(summary.period), Modifier.weight(1f))
+            IconButton(onClick = { controller.userPaused = !controller.userPaused }) {
+                Icon(
+                    if (controller.userPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                    if (controller.userPaused) "Reanudar el avance" else "Pausar el avance",
+                    tint = Color.White
+                )
+            }
             SoundButton(audio)
             Box {
                 IconButton(onClick = { showIndex = true }) {

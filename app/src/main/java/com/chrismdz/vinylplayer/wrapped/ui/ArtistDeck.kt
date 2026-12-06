@@ -73,6 +73,9 @@ internal fun ArtistDeck(
     val pager = rememberPagerState { countdown.size + 1 }
     val current = pager.settledPage.coerceIn(0, countdown.size)
     var turned by remember { mutableStateOf(emptySet<Int>()) }
+    // Interactive: the time counts once the cards are over and the whole top is on screen.
+    StoryDone(current == countdown.size)
+    HoldStory(active && pager.isScrollInProgress)
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -81,6 +84,7 @@ internal fun ArtistDeck(
             transitionSpec = { fadeIn(tween(300, 100)) togetherWith fadeOut(tween(200)) },
             label = "artist-pages"
         ) { overview ->
+            HoldStory(transition.isRunning)
             if (overview) {
                 ArtistsOverview(artists, art, summary.year)
             } else {

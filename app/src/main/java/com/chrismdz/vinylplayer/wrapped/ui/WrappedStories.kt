@@ -192,6 +192,7 @@ internal fun Reveal(active: Boolean, step: Int, content: @Composable ColumnScope
         tween(durationMillis = 460, delayMillis = if (active) step * 110 else 0, easing = FastOutSlowInEasing),
         label = "story-reveal"
     )
+    HoldStory(active && progress < 1f)
     Column(
         Modifier.fillMaxWidth().graphicsLayer { alpha = progress; translationY = (1f - progress) * 36.dp.toPx() },
         horizontalAlignment = Alignment.CenterHorizontally

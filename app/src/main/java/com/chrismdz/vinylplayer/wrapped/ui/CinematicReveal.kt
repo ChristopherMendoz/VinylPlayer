@@ -124,6 +124,8 @@ internal fun CinematicReveal(
     var zooming by remember { mutableStateOf(false) }
     // Latched: a skip asked while this reveal is current stays, even as it is being replaced.
     var skipped by remember { mutableStateOf(false) }
+    var sequenceDone by remember(active) { mutableStateOf(false) }
+    HoldStory(active && !sequenceDone)
     LaunchedEffect(skip, active) {
         if (!active) skipped = false else if (skip) skipped = true
     }
@@ -137,6 +139,7 @@ internal fun CinematicReveal(
             camera.snapTo(1f)
             dismissal.snapTo(1f)
             step = REVEAL_STEPS
+            sequenceDone = true
             return@LaunchedEffect
         }
         step = 0
@@ -161,6 +164,7 @@ internal fun CinematicReveal(
                 }
             }
         }
+        sequenceDone = true
     }
 
     val tint = rememberAmbience(target, MaterialTheme.colorScheme.primary)
@@ -274,6 +278,8 @@ internal fun RevealStep(step: Int, at: Int, content: @Composable () -> Unit) {
         enter = fadeIn(tween(320)) + slideInVertically(tween(360, easing = CameraEasing)) { it / 2 } +
             scaleIn(tween(360, easing = CameraEasing), initialScale = 0.9f)
     ) {
+        // Held while this element is coming in or going out.
+        HoldStory(transition.isRunning)
         content()
     }
 }

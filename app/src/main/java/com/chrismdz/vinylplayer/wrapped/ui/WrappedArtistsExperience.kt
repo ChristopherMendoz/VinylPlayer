@@ -38,6 +38,7 @@ internal fun ArtistsExperience(summary: WrappedSummary, art: WrappedArt, audio: 
             transitionSpec = { (fadeIn(tween(350)) + scaleIn(tween(350), initialScale = 0.85f)) togetherWith fadeOut(tween(250)) },
             label = "envelope"
         ) { isOpen ->
+            HoldStory(transition.isRunning)
             if (!isOpen) {
                 ArtistEnvelopeAnimation(artists.size, summary.year, onOpened = { opened = true })
             } else {

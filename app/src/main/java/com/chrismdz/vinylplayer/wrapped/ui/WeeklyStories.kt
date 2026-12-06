@@ -83,6 +83,7 @@ private fun DayBars(days: List<DayRecord>, highlighted: Long?, active: Boolean) 
     val max = days.maxOfOrNull { it.listenedMs }?.coerceAtLeast(1L) ?: 1L
     val total = days.sumOf { it.listenedMs }.coerceAtLeast(1L)
     val growth by animateFloatAsState(if (active) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "day-bars")
+    HoldStory(active && growth < 1f)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         days.forEachIndexed { index, day ->
             val share = WrappedFormat.share((day.listenedMs.toDouble() / total).toFloat())

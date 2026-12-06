@@ -50,6 +50,8 @@ internal fun TypedText(
         delay(delayMs.toLong())
         written.animateTo(letters.size + EDGE, tween((letters.size * LETTER_MS).coerceAtMost(LONGEST_MS), easing = LinearEasing))
     }
+    // Holds the story while the letters are still coming.
+    HoldStory(active && written.value < letters.size + EDGE)
     val ink = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     val shown = buildAnnotatedString {
         append(text)

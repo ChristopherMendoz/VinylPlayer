@@ -80,6 +80,9 @@ internal fun WrappedMinutesScreen(summary: WrappedSummary, active: Boolean, acti
     var step by remember { mutableIntStateOf(0) }
     val count = remember { Animatable(0f) }
     val impact = remember { Animatable(1f) }
+    // Latched anew each time the story is entered, so it holds from the very first composition.
+    var sequenceDone by remember(active) { mutableStateOf(false) }
+    HoldStory(active && !sequenceDone)
     // One coroutine drives the sequence: recompositions don't restart it and leaving cancels it.
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
@@ -97,6 +100,7 @@ internal fun WrappedMinutesScreen(summary: WrappedSummary, active: Boolean, acti
             step = next
             delay(STEP_MS)
         }
+        sequenceDone = true
     }
 
     val currentActions by rememberUpdatedState(actions)

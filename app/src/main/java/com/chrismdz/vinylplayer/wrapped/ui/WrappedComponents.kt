@@ -147,6 +147,7 @@ internal fun MonthBars(
 ) {
     val max = valuesMs.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val growth by animateFloatAsState(if (active) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "month-bars")
+    HoldStory(active && growth < 1f)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         valuesMs.forEachIndexed { index, value ->
             val month = index + 1

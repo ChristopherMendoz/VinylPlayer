@@ -67,6 +67,9 @@ internal fun AlbumsExperience(summary: WrappedSummary, art: WrappedArt, audio: W
     val current = pager.settledPage.coerceIn(0, countdown.size)
     // The first cover also arrives from the side.
     val arrival = remember { Animatable(1f) }
+    // Interactive: the time counts once the reader has reached the closing shelf.
+    StoryDone(current == countdown.size)
+    HoldStory(active && (arrival.value > 0f || pager.isScrollInProgress))
     LaunchedEffect(active) {
         if (active) arrival.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow))
     }
@@ -116,6 +119,7 @@ internal fun AlbumsExperience(summary: WrappedSummary, art: WrappedArt, audio: W
                 transitionSpec = { (fadeIn(tween(320, 120)) + slideInVertically(tween(320, 120)) { it / 12 }) togetherWith fadeOut(tween(150)) },
                 label = "album-page"
             ) { page ->
+                HoldStory(transition.isRunning)
                 val album = countdown.getOrNull(page)
                 if (album == null) {
                     AlbumShelf(ranked, art, if (summary.isWeekly) "Tu estantería de la semana" else "Tu estantería ${summary.year}")
@@ -191,6 +195,7 @@ private fun AlbumShelf(albums: List<RankedAlbum>, art: WrappedArt, title: String
         val spin = rememberSpin()
         val reveal = remember { Animatable(0f) }
         LaunchedEffect(Unit) { reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
+        HoldStory(reveal.value < 1f)
         Column(Modifier.fillMaxSize().scrollWhenTaller(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(VinylSpacing.xs))
             SleeveTitle(title, WrappedColors.Cream, 24.sp, typed = true)

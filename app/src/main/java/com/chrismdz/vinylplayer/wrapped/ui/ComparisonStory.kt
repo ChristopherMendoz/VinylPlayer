@@ -118,6 +118,7 @@ private fun Figures(label: String, before: String, now: String, color: Color = W
 private fun MinuteBars(beforeName: String, beforeMs: Long, nowName: String, nowMs: Long, active: Boolean) {
     val max = maxOf(beforeMs, nowMs, 1L)
     val growth by animateFloatAsState(if (active) 1f else 0f, tween(800, easing = FastOutSlowInEasing), label = "comparison-bars")
+    HoldStory(active && growth < 1f)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VinylSpacing.sm)) {
         listOf(Triple(beforeName, beforeMs, WrappedColors.Sage), Triple(nowName, nowMs, WrappedColors.Copper))
             .forEach { (name, ms, color) ->

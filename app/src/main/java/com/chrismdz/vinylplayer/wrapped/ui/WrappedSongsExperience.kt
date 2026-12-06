@@ -60,6 +60,15 @@ internal fun SongsExperience(summary: WrappedSummary, art: WrappedArt, audio: Wr
     val pool = rememberCollagePool(art, remember(summary) { summary.total.songs.map { it.track } }, summary.period.id.hashCode())
     val current = pager.settledPage.coerceIn(0, songs.size)
     var skippedPage by remember { mutableStateOf<Int?>(null) }
+    // The timer steps through the songs and then the list; a swipe of the reader's own holds it.
+    StoryInner(index = current, count = songs.size + 1) {
+        val next = pager.settledPage + 1
+        if (next <= songs.size) {
+            pager.animateScrollToPage(next)
+            true
+        } else false
+    }
+    HoldStory(active && pager.isScrollInProgress)
     LaunchedEffect(current) { if (skippedPage != current) skippedPage = null }
     // The neighbouring winners are read ahead; the image cache keeps them for their turn.
     LaunchedEffect(current, art) {
@@ -82,6 +91,7 @@ internal fun SongsExperience(summary: WrappedSummary, art: WrappedArt, audio: Wr
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
                 label = "song-reveal"
             ) { page ->
+                HoldStory(transition.isRunning)
                 val item = songs.getOrNull(page)
                 if (item == null) TopSongsList(songs, art, "La cara A de ${WrappedFormat.yours(summary.period)}") else SongReveal(item, art, pool, active, skip = skippedPage == page)
             }

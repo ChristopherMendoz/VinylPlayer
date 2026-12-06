@@ -61,6 +61,7 @@ private fun SongLine(song: RankedSong, art: WrappedArt, side: Dp, index: Int, sp
     }
     val arrival = remember { Animatable(0f) }
     LaunchedEffect(Unit) { arrival.animateTo(1f, tween(460, delayMillis = index * 110, easing = FastOutSlowInEasing)) }
+    HoldStory(arrival.value < 1f)
     val winner = index == 0
     val shape = RoundedCornerShape(16.dp)
     Row(

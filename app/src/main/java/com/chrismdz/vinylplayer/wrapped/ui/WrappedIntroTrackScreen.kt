@@ -93,6 +93,8 @@ internal fun WrappedIntroTrackScreen(
     var revealing by remember { mutableStateOf(false) }
     var step by remember { mutableIntStateOf(0) }
     val arrival = remember { Animatable(0f) }
+    var sequenceDone by remember(active) { mutableStateOf(false) }
+    HoldStory(active && !sequenceDone)
     // One coroutine drives the whole sequence; leaving the story cancels it.
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
@@ -110,6 +112,7 @@ internal fun WrappedIntroTrackScreen(
             step = next
             delay(STEP_MS)
         }
+        sequenceDone = true
     }
 
     val currentActions by rememberUpdatedState(actions)
