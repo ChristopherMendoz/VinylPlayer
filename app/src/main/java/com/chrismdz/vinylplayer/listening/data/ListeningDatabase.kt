@@ -147,8 +147,8 @@ interface ListeningDao {
     @Query("SELECT * FROM listening_tracks WHERE songUri = :uri ORDER BY updatedAt DESC")
     suspend fun findTracksByUri(uri: String): List<ListeningTrackEntity>
 
-    @Query("SELECT * FROM listening_tracks WHERE fingerprint = :fingerprint ORDER BY updatedAt DESC LIMIT 1")
-    suspend fun findTrackByFingerprint(fingerprint: String): ListeningTrackEntity?
+    @Query("SELECT * FROM listening_tracks WHERE fingerprint = :fingerprint ORDER BY updatedAt DESC")
+    suspend fun findTracksByFingerprint(fingerprint: String): List<ListeningTrackEntity>
 
     @Insert
     suspend fun insertTrack(track: ListeningTrackEntity): Long

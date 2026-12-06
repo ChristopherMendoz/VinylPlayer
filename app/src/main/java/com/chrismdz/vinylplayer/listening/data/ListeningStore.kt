@@ -105,12 +105,17 @@ internal class ListeningStore(
         )
     }
 
+    /**
+     * The song's own id. The file's URI identifies it; the metadata fingerprint is only used to
+     * recognise a file that was re-indexed under a new URI, and only when exactly one stored song
+     * matches and the file it was tied to is gone. Songs that merely share title, artist, album and
+     * length (several "Bianca" in one album) are different songs and each gets its own id.
+     */
     private suspend fun resolveTrack(media: PlayedMedia, albumArtist: String?, now: Long): Long {
         val sameUri = dao.findTracksByUri(media.uri).firstOrNull {
             TrackIdentity.isSameFile(it.title, it.artist, it.album, it.durationMs, media)
         }
-        val existing = sameUri
-            ?: dao.findTrackByFingerprint(TrackIdentity.fingerprint(media.title, media.artist, media.album, media.durationMs))
+        val existing = sameUri ?: reindexedTrack(media)
         if (existing != null) {
             refreshTrack(existing.trackId, media, albumArtist, now)
             return existing.trackId
@@ -118,6 +123,20 @@ internal class ListeningStore(
         val trackId = dao.insertTrack(trackEntity(0, media, albumArtist, firstSeenAt = now, updatedAt = now))
         dao.insertTrackArtists(credits(trackId, media.artist))
         return trackId
+    }
+
+    private suspend fun reindexedTrack(media: PlayedMedia): ListeningTrackEntity? {
+        val matches = dao.findTracksByFingerprint(TrackIdentity.fingerprint(media.title, media.artist, media.album, media.durationMs))
+        val orphans = matches.filter { it.songUri != media.uri && !fileExists(it.songUri) }
+        // Ambiguous or still-present candidates: keep the songs apart rather than guess.
+        return orphans.singleOrNull().takeIf { matches.size == orphans.size }
+    }
+
+    private fun fileExists(uri: String): Boolean = try {
+        appContext.contentResolver.query(Uri.parse(uri), arrayOf(android.provider.BaseColumns._ID), null, null, null)
+            ?.use { it.count > 0 } ?: false
+    } catch (_: Exception) {
+        false
     }
 
     private suspend fun refreshTrack(trackId: Long, media: PlayedMedia, albumArtist: String?, now: Long) {

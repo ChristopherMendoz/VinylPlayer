@@ -20,8 +20,12 @@ Copia de la canción tal como se escuchó. Sobrevive al borrado del archivo.
 ### Resolución de identidad
 
 1. Mismo URI, duración a ±2 s y coincide al menos título, artista o álbum → misma canción; se actualizan metadatos (una edición de etiquetas conserva el historial).
-2. Si no, misma huella → misma canción movida o reindexada; se actualiza el URI.
-3. Si no, canción nueva.
+2. Si no, la huella solo reconcilia un archivo reindexado: debe haber **una única** canción guardada con esa huella y el archivo de su URI antiguo ya no debe existir en MediaStore. Si hay varias candidatas o el archivo antiguo sigue ahí, no se fusiona.
+3. Si no, canción nueva con su propio `trackId`.
+
+Los rankings agrupan solo por `trackId`; nunca por título, artista, álbum ni su combinación. Cinco pistas llamadas «Bianca» del mismo álbum, artista y duración son cinco canciones con contadores independientes.
+
+**Datos anteriores a esta regla:** los eventos solo guardan `trackId`, no el archivo exacto. Si dos pistas ya se habían fusionado, no hay información para repartir sus escuchas pasadas, así que se conservan tal cual y no se redistribuyen. No hay migración de Room.
 
 ## `listening_track_artists`
 
