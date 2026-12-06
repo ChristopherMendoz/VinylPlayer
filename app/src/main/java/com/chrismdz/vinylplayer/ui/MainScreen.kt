@@ -236,6 +236,10 @@ fun MainScreen(
     var selectedPlaylistName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedAlbumName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedArtistId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Where the open album or artist was reached from, when it was from the other kind of detail:
+    // "R:<artistId>" (an album opened from an artist) or "A:<album>" (an artist opened from an album).
+    // Leaving it goes back there instead of to the general list.
+    var detailOrigin by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlayerMenu by remember { mutableStateOf(false) }
     var menuFile by remember { mutableStateOf<MusicFile?>(null) }
     var pendingDeleteFile by remember { mutableStateOf<MusicFile?>(null) }
@@ -351,14 +355,32 @@ fun MainScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { viewModel.release() } }
+    fun leaveAlbum() {
+        val origin = detailOrigin
+        detailOrigin = null
+        selectedAlbumName = null
+        if (origin != null && origin.startsWith("R:")) {
+            libraryTabName = LibraryTab.ARTISTS.name
+            selectedArtistId = origin.removePrefix("R:")
+        }
+    }
+    fun leaveArtist() {
+        val origin = detailOrigin
+        detailOrigin = null
+        selectedArtistId = null
+        if (origin != null && origin.startsWith("A:")) {
+            libraryTabName = LibraryTab.ALBUMS.name
+            selectedAlbumName = origin.removePrefix("A:")
+        }
+    }
     BackHandler(enabled = currentView != MainView.LIBRARY || isAlbumDetail || isPlaylistDetail || isArtistDetail) {
         when (currentView) {
             MainView.INFO -> currentView = infoReturnView
             MainView.SETTINGS -> if (settingsCategory != null) settingsCategoryName = null else currentView = settingsReturnView
             MainView.LIBRARY -> when {
                 isPlaylistDetail -> selectedPlaylistName = null
-                isArtistDetail -> selectedArtistId = null
-                else -> selectedAlbumName = null
+                isArtistDetail -> leaveArtist()
+                else -> leaveAlbum()
             }
             MainView.PLAYER -> currentView = MainView.LIBRARY
         }
@@ -440,12 +462,14 @@ fun MainScreen(
 
             fun openAlbum(album: String) {
                 searchQuery = ""
+                detailOrigin = if (isArtistDetail) "R:$selectedArtistId" else null
                 selectedArtistId = null
                 libraryTabName = LibraryTab.ALBUMS.name
                 selectedAlbumName = album
             }
             fun openArtist(artistId: String) {
                 searchQuery = ""
+                detailOrigin = if (isAlbumDetail) "A:$selectedAlbumName" else null
                 selectedAlbumName = null
                 libraryTabName = LibraryTab.ARTISTS.name
                 selectedArtistId = artistId
@@ -473,6 +497,7 @@ fun MainScreen(
                         selectedPlaylistName = null
                         selectedAlbumName = null
                         selectedArtistId = null
+                        detailOrigin = null
                     },
                     onPlaylistSelected = {
                         searchQuery = ""
@@ -488,8 +513,8 @@ fun MainScreen(
                     onSkipPrevious = { viewModel.skipPrevious(forceTrack = true) },
                     onSkipNext = viewModel::skipNext,
                     onOpenAlbum = ::openAlbum,
-                    onAlbumSelected = { selectedAlbumName = it },
-                    onArtistSelected = { selectedArtistId = it },
+                    onAlbumSelected = { if (it == null) leaveAlbum() else { detailOrigin = null; selectedAlbumName = it } },
+                    onArtistSelected = { if (it == null) leaveArtist() else { detailOrigin = null; selectedArtistId = it } },
                     onOpenArtist = ::openArtist,
                     onCreatePlaylist = viewModel::createPlaylist,
                     onRemoveFromPlaylistAt = viewModel::removeFromPlaylistAt,
