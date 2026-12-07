@@ -91,7 +91,7 @@ internal fun WrappedYearCards(
                             scaleX = 1f - 0.08f * away
                             scaleY = scaleX
                         }.shadow(20.dp, CardShape).background(WrappedColors.Panel, CardShape)
-                            .border(1.5.dp, WrappedColors.Gold, CardShape).clip(CardShape)
+                            .border(1.5.dp, WrappedColors.accentText, CardShape).clip(CardShape)
                     ) {
                         YearCard(kinds[page], summary, art, width)
                     }
@@ -124,7 +124,7 @@ private fun YearCard(kind: WrappedCardKind, summary: WrappedSummary, art: Wrappe
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Line(WrappedFormat.badge(summary.period), width * 0.04f, WrappedColors.Gold, bold = true)
+        Line(WrappedFormat.badge(summary.period), width * 0.04f, WrappedColors.accentText, bold = true)
         VinylDisc(Modifier.size(width * 0.64f), labelFraction = 0.66f, turn = spin) { Picture(picture, Modifier.fillMaxSize(), CircleShape) }
         when (kind) {
             WrappedCardKind.TOP_ARTIST -> {
@@ -140,7 +140,7 @@ private fun YearCard(kind: WrappedCardKind, summary: WrappedSummary, art: Wrappe
             else -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Line(minutes, width * 0.15f, WrappedColors.Cream, bold = true)
-                    Line("minutos girando", width * 0.04f, WrappedColors.Gold)
+                    Line("minutos girando", width * 0.04f, WrappedColors.accentText)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(width * 0.04f)) {
                     Ranking("CARA A · TEMAS", summary.total.songs.take(5).map { it.track.title }, width, Modifier.weight(1f))
@@ -149,7 +149,7 @@ private fun YearCard(kind: WrappedCardKind, summary: WrappedSummary, art: Wrappe
                 val album = summary.total.albums.firstOrNull()
                 Line(
                     if (album != null) "Álbum ${if (summary.isWeekly) "de la semana" else "del año"}: ${album.name}" else "${summary.total.distinctSongs} canciones distintas",
-                    width * 0.042f, WrappedColors.Gold, bold = true
+                    width * 0.042f, WrappedColors.accentText, bold = true
                 )
             }
         }
@@ -160,7 +160,7 @@ private fun YearCard(kind: WrappedCardKind, summary: WrappedSummary, art: Wrappe
 @Composable
 private fun Ranking(label: String, names: List<String>, width: Dp, modifier: Modifier) {
     Column(modifier) {
-        Line(label, width * 0.03f, WrappedColors.Gold, bold = true)
+        Line(label, width * 0.03f, WrappedColors.accentText, bold = true)
         names.forEachIndexed { index, name -> Line("${index + 1}. $name", width * 0.04f, WrappedColors.Cream) }
     }
 }
@@ -168,7 +168,7 @@ private fun Ranking(label: String, names: List<String>, width: Dp, modifier: Mod
 @Composable
 private fun Entry(label: String, value: String, width: Dp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Line(label, width * 0.036f, WrappedColors.Gold)
+        Line(label, width * 0.036f, WrappedColors.accentText)
         Line(value, width * 0.075f, WrappedColors.Cream, bold = true)
     }
 }

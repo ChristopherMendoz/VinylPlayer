@@ -8,6 +8,7 @@ class SettingsPreferences(context: Context) {
 
     fun load(): AppSettings = AppSettings(
         themeMode = preferences.enumValue("theme_mode", ThemeMode.DARK),
+        customThemeId = preferences.getString("custom_theme_id", null),
         accentColor = preferences.enumValue("accent_color", AccentColor.GOLD),
         customAccentArgb = if (preferences.contains("custom_accent_argb")) preferences.getInt("custom_accent_argb", 0xFFE4B45B.toInt()) else null,
         playerBackground = preferences.enumValue("player_background", PlayerBackground.BLURRED_COVER),
@@ -40,6 +41,10 @@ class SettingsPreferences(context: Context) {
     fun save(settings: AppSettings) {
         preferences.edit()
             .putString("theme_mode", settings.themeMode.name)
+            .apply {
+                if (settings.customThemeId == null) remove("custom_theme_id")
+                else putString("custom_theme_id", settings.customThemeId)
+            }
             .putString("accent_color", settings.accentColor.name)
             .apply {
                 if (settings.customAccentArgb == null) remove("custom_accent_argb")

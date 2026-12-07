@@ -105,6 +105,7 @@ import com.chrismdz.vinylplayer.settings.QueueAddBehavior
 import com.chrismdz.vinylplayer.settings.RepeatMode
 import com.chrismdz.vinylplayer.settings.SettingsPreferences
 import com.chrismdz.vinylplayer.settings.ThemeMode
+import com.chrismdz.vinylplayer.ui.studio.ThemeStudioDialog
 import com.chrismdz.vinylplayer.settings.TranslationLanguage
 import java.text.DateFormat
 import java.util.Date
@@ -117,7 +118,7 @@ enum class SettingsCategory(
     APPEARANCE(
         "Apariencia y personalización",
         "Tema, color, fondo y letras",
-        "oscuro claro sistema dorado rojo personalizado hexadecimal cualquier color colores de portada desenfocada sólido brazo fonocaptor tipografía letras tamaño waveform barra progreso ondas frecuencia visualizador vinilo"
+        "oscuro claro sistema theme studio degradado rgb capas dorado rojo personalizado hexadecimal cualquier color colores de portada desenfocada sólido brazo fonocaptor tipografía letras tamaño waveform barra progreso ondas frecuencia visualizador vinilo"
     ),
     PLAYBACK(
         "Reproducción",
@@ -434,7 +435,16 @@ private fun EmptySearch() {
 
 @Composable
 private fun AppearanceSettings(settings: AppSettings, query: String, onChange: (AppSettings) -> Unit, onRestore: () -> Unit) {
-    if (matches(query, "Tema", "Oscuro", "Claro", "Según el sistema", "Color de acento", "Dorado", "Rojo", "Personalizado", "hexadecimal")) {
+    var showStudio by remember { mutableStateOf(false) }
+    if (showStudio) {
+        ThemeStudioDialog(
+            activeThemeId = settings.customThemeId,
+            customModeActive = settings.themeMode == ThemeMode.CUSTOM,
+            onApply = { id -> onChange(settings.copy(themeMode = ThemeMode.CUSTOM, customThemeId = id)) },
+            onDismiss = { showStudio = false }
+        )
+    }
+    if (matches(query, "Tema", "Oscuro", "Claro", "Según el sistema", "Color de acento", "Dorado", "Rojo", "Personalizado", "hexadecimal", "Theme Studio", "degradado", "RGB", "HEX", "capas")) {
         SettingsGroup("Tema y color") {
             if (matches(query, "Tema", "Oscuro", "Claro", "Según el sistema")) {
                 SegmentedSetting(
@@ -445,11 +455,22 @@ private fun AppearanceSettings(settings: AppSettings, query: String, onChange: (
                             ThemeMode.DARK -> Icons.Default.DarkMode
                             ThemeMode.LIGHT -> Icons.Default.LightMode
                             ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                            ThemeMode.CUSTOM -> Icons.Default.Palette
                         }
                     }
                 ) { onChange(settings.copy(themeMode = it)) }
             }
-            if (matches(query, "Color de acento", "Dorado", "Rojo", "Personalizado", "hexadecimal")) {
+            if (matches(query, "Theme Studio", "tema personalizado", "degradado", "RGB", "HEX", "capas", "colores", "Personalizado")) {
+                ActionSetting(
+                    "Theme Studio",
+                    "Diseña tu propio tema: colores, degradados, capas y una biblioteca de temas guardados.",
+                    "Abrir",
+                    onClick = { showStudio = true }
+                )
+            }
+            if (settings.themeMode == ThemeMode.CUSTOM) {
+                SettingNote("Color de acento", "Con el tema Personalizado, el acento se define en Theme Studio.", icon = Icons.Default.Palette)
+            } else if (matches(query, "Color de acento", "Dorado", "Rojo", "Personalizado", "hexadecimal")) {
                 AccentSwatches(settings, onChange)
                 AnimatedVisibility(settings.accentColor == AccentColor.CUSTOM) { CustomAccentPicker(settings, onChange) }
             }
@@ -890,11 +911,14 @@ private fun <T> SegmentedSetting(
         verticalArrangement = Arrangement.spacedBy(VinylSpacing.sm)
     ) {
         RowTexts(title, description)
-        Row(
+        // Up to three options fit in one row; more go in rows of two, so no label is cut in the middle of a word.
+        Column(
             Modifier.fillMaxWidth().clip(VinylShapes.control).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            options.forEach { option ->
+          (if (options.size > 3) options.chunked(2) else listOf(options)).forEach { chunk ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            chunk.forEach { option ->
                 val isSelected = option == selected
                 val background by animateColorAsState(
                     if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, tween(200), label = "segment"
@@ -918,6 +942,8 @@ private fun <T> SegmentedSetting(
                     )
                 }
             }
+            }
+          }
         }
     }
 }

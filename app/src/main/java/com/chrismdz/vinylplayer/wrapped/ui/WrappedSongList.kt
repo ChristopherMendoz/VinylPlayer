@@ -2,6 +2,14 @@ package com.chrismdz.vinylplayer.wrapped.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,13 +72,27 @@ private fun SongLine(song: RankedSong, art: WrappedArt, side: Dp, index: Int, sp
     HoldStory(arrival.value < 1f)
     val winner = index == 0
     val shape = RoundedCornerShape(16.dp)
+    val halo = WrappedColors.accentText
+    // The winner's halo breathes; the others keep their plain edge.
+    val glow = if (winner) rememberInfiniteTransition(label = "winner-glow").animateFloat(
+        0.35f, 1f, infiniteRepeatable(tween(1_600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "winner-glow-value"
+    ) else null
     Row(
         Modifier.fillMaxWidth().padding(horizontal = VinylSpacing.md, vertical = VinylSpacing.xxs).graphicsLayer {
             alpha = arrival.value
             translationY = (1f - arrival.value) * 40.dp.toPx()
         }
+            .drawBehind {
+                val pulse = glow?.value ?: return@drawBehind
+                val grow = 10.dp.toPx() * pulse
+                drawRoundRect(
+                    halo.copy(alpha = 0.28f * pulse),
+                    topLeft = Offset(-grow, -grow), size = Size(size.width + grow * 2, size.height + grow * 2),
+                    cornerRadius = CornerRadius(16.dp.toPx() + grow)
+                )
+            }
             .background(WrappedColors.Panel.copy(alpha = 0.9f), shape)
-            .border(1.dp, WrappedColors.Gold.copy(alpha = if (winner) 0.8f else 0.16f), shape)
+            .border(1.dp, WrappedColors.accentText.copy(alpha = if (winner) 0.8f else 0.16f), shape)
             .padding(VinylSpacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -92,6 +114,6 @@ private fun SongLine(song: RankedSong, art: WrappedArt, side: Dp, index: Int, sp
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text("A${song.position}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = WrappedColors.Gold)
+        Text("A${song.position}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = WrappedColors.accentText)
     }
 }

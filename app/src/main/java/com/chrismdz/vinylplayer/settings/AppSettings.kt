@@ -3,7 +3,9 @@ package com.chrismdz.vinylplayer.settings
 enum class ThemeMode(val title: String) {
     DARK("Oscuro"),
     LIGHT("Claro"),
-    SYSTEM("Según el sistema")
+    SYSTEM("Según el sistema"),
+    /** The user's own theme from Theme Studio; which one is [AppSettings.customThemeId]. */
+    CUSTOM("Personalizado")
 }
 
 enum class AccentColor(val title: String) {
@@ -53,6 +55,8 @@ enum class TranslationLanguage(val title: String, val code: String) {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
+    /** The Theme Studio theme used in [ThemeMode.CUSTOM]. It is kept while another mode is chosen. */
+    val customThemeId: String? = null,
     val accentColor: AccentColor = AccentColor.GOLD,
     val customAccentArgb: Int? = null,
     val playerBackground: PlayerBackground = PlayerBackground.BLURRED_COVER,

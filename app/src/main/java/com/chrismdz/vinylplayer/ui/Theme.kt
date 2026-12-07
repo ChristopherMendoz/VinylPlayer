@@ -6,6 +6,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
@@ -14,6 +17,10 @@ import androidx.compose.ui.unit.sp
 import com.chrismdz.vinylplayer.settings.AccentColor
 import com.chrismdz.vinylplayer.settings.AccentColorValue
 import com.chrismdz.vinylplayer.settings.ThemeMode
+import com.chrismdz.vinylplayer.theme.ColorRole
+import com.chrismdz.vinylplayer.theme.CustomTheme
+import com.chrismdz.vinylplayer.theme.customThemeBackground
+import com.chrismdz.vinylplayer.theme.withCustomTheme
 
 /**
  * VinylPlayer palette: near-black layered surfaces with a gold accent used sparingly (selection, primary
@@ -64,21 +71,26 @@ fun VinylPlayerTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     accentColor: AccentColor = AccentColor.GOLD,
     customAccentArgb: Int? = null,
+    /** The Theme Studio theme, used only in [ThemeMode.CUSTOM]. */
+    customTheme: CustomTheme? = null,
     content: @Composable () -> Unit
 ) {
+    val custom = customTheme.takeIf { themeMode == ThemeMode.CUSTOM }
     val darkTheme = when (themeMode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.CUSTOM -> custom?.dark ?: true
     }
-    val primary = customAccentArgb?.takeIf { accentColor == AccentColor.CUSTOM }?.let { Color(it) } ?: when (accentColor) {
+    val primary = custom?.let { Color(it.applied(ColorRole.ACCENT)) } ?: customAccentArgb?.takeIf { accentColor == AccentColor.CUSTOM }?.let { Color(it) } ?: when (accentColor) {
         AccentColor.GOLD -> if (darkTheme) VinylPalette.Gold else VinylPalette.GoldDeep
         AccentColor.RED -> if (darkTheme) VinylPalette.Red else VinylPalette.RedDeep
         AccentColor.CUSTOM -> if (darkTheme) VinylPalette.Gold else VinylPalette.GoldDeep
     }
-    val accentBackdrop = if (darkTheme) VinylPalette.Surface.toArgb() else VinylPalette.LightSurface.toArgb()
+    val accentBackdrop = custom?.applied(ColorRole.SHEET)
+        ?: if (darkTheme) VinylPalette.Surface.toArgb() else VinylPalette.LightSurface.toArgb()
     val onPrimary = Color(AccentColorValue.highContrastForeground(primary.toArgb(), accentBackdrop))
-    val scheme = if (darkTheme) {
+    val baseScheme = if (darkTheme) {
         darkColorScheme(
             primary = primary,
             onPrimary = onPrimary,
@@ -133,9 +145,30 @@ fun VinylPlayerTheme(
             onError = Color.White
         )
     }
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = VinylTypography,
-        content = content
-    )
+    val scheme = if (custom != null) baseScheme.withCustomTheme(custom) else baseScheme
+    CompositionLocalProvider(LocalCustomTheme provides custom) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = VinylTypography,
+            content = content
+        )
+    }
 }
+
+/** The custom theme in force, or null in dark, light and system modes. Screens ask it for the layered background. */
+internal val LocalCustomTheme = staticCompositionLocalOf<CustomTheme?> { null }
+
+/**
+ * The background of the player when it is set to a solid colour: the theme's own player layers if it has any,
+ * otherwise the same as every other screen. [fallback] is used outside a custom theme.
+ */
+@Composable
+internal fun themedPlayerBackground(fallback: @Composable () -> Modifier): Modifier =
+    LocalCustomTheme.current?.let { theme ->
+        if (theme.playerLayers.isNotEmpty()) Modifier.customThemeBackground(theme, theme.playerLayers) else Modifier.customThemeBackground(theme)
+    } ?: fallback()
+
+/** The background of a full screen: the custom theme's layers, or [fallback] when there is none. */
+@Composable
+internal fun themedScreenBackground(fallback: @Composable () -> Modifier): Modifier =
+    LocalCustomTheme.current?.let { Modifier.customThemeBackground(it) } ?: fallback()

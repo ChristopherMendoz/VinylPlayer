@@ -90,7 +90,7 @@ internal fun ArtistDeck(
             } else {
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(VinylSpacing.md))
-                    SleeveTitle("Voz n.º ${countdown.getOrNull(current)?.position ?: 1}", WrappedColors.Gold, 28.sp)
+                    SleeveTitle("Voz n.º ${countdown.getOrNull(current)?.position ?: 1}", WrappedColors.accentText, 28.sp)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         val width = min(maxWidth * 0.78f, (maxHeight - 40.dp) * CARD_RATIO)
                         // Drawn from the bottom of the deck up.
@@ -160,16 +160,16 @@ private fun ArtistCard(
             cameraDistance = 16f * density
         }
             .shadow(16.dp, shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF3A2C14), WrappedColors.Panel, Color(0xFF0B0908))), shape)
-            .border(1.5.dp, WrappedColors.Gold, shape)
+            .background(Brush.verticalGradient(listOf(WrappedColors.accent.let { androidx.compose.ui.graphics.lerp(it, Color.Black, 0.72f) }, WrappedColors.Panel, Color(0xFF0B0908))), shape)
+            .border(1.5.dp, WrappedColors.accentText, shape)
             .padding(width * 0.03f)
-            .border(1.dp, WrappedColors.Gold.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .border(1.dp, WrappedColors.accentText.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
             .padding(width * 0.05f),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            CardText("VINYL WRAPPED ${summary.year}", width * 0.036f, WrappedColors.Gold)
-            CardText(if (back) "CARA B" else "CARA A", width * 0.036f, WrappedColors.Gold)
+            CardText("VINYL WRAPPED ${summary.year}", width * 0.036f, WrappedColors.accentText)
+            CardText(if (back) "CARA B" else "CARA A", width * 0.036f, WrappedColors.accentText)
         }
         if (back) CardData(summary, artist, art, width) else CardFace(artist, art, width)
     }
@@ -209,7 +209,7 @@ private fun ColumnScope.CardData(summary: WrappedSummary, artist: RankedArtist, 
     }
     Spacer(Modifier.weight(1f))
     artist.topSongs.firstOrNull()?.let { song ->
-        CardText("EL TEMA QUE MÁS GIRÓ", width * 0.036f, WrappedColors.Gold)
+        CardText("EL TEMA QUE MÁS GIRÓ", width * 0.036f, WrappedColors.accentText)
         Spacer(Modifier.height(width * 0.03f))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SongPicture(art, song.track, Modifier.size(width * 0.18f))
@@ -223,7 +223,7 @@ private fun CardName(name: String, width: Dp) = CardText(name, width * 0.11f, Wr
 
 @Composable
 private fun Divider() {
-    Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(WrappedColors.Gold.copy(alpha = 0.55f)))
+    Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(WrappedColors.accentText.copy(alpha = 0.55f)))
 }
 
 @Composable
@@ -233,7 +233,7 @@ private fun Figure(label: String, value: String, width: Dp, modifier: Modifier) 
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         CardText(value, width * 0.08f, WrappedColors.Cream)
-        CardText(label, width * 0.03f, WrappedColors.Gold)
+        CardText(label, width * 0.03f, WrappedColors.accentText)
     }
 }
 
@@ -267,7 +267,7 @@ private fun ArtistsOverview(artists: List<RankedArtist>, art: WrappedArt, year: 
                     ArtistPicture(art, winner.artist.key, winner.artist.name, Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(VinylSpacing.xs))
-                SleeveTitle("1 · ${winner.artist.name}", WrappedColors.Gold, 19.sp, maxLines = 1)
+                SleeveTitle("1 · ${winner.artist.name}", WrappedColors.accentText, 19.sp, maxLines = 1)
             }
             Spacer(Modifier.height(VinylSpacing.md))
             artists.drop(1).chunked(2).forEach { pair ->

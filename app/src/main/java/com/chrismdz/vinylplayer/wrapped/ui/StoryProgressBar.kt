@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,6 +38,7 @@ internal fun StoryProgressBar(controller: WrappedStoryController, current: Int, 
 
 @Composable
 private fun RowScope.Segment(controller: WrappedStoryController, page: Int, current: Int) {
+    val accent = MaterialTheme.colorScheme.primary
     Box(Modifier.weight(1f).fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
             val corner = CornerRadius(size.height / 2f)
@@ -48,7 +50,7 @@ private fun RowScope.Segment(controller: WrappedStoryController, page: Int, curr
                 else -> controller.fraction(page)
             }
             if (fraction > 0f) {
-                drawRoundRect(WrappedColors.Gold, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+                drawRoundRect(accent, size = Size(size.width * fraction, size.height), cornerRadius = corner)
             }
         }
     }

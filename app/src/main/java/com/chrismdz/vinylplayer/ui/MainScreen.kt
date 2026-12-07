@@ -283,6 +283,7 @@ fun MainScreen(
         com.chrismdz.vinylplayer.settings.ThemeMode.DARK -> true
         com.chrismdz.vinylplayer.settings.ThemeMode.LIGHT -> false
         com.chrismdz.vinylplayer.settings.ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        com.chrismdz.vinylplayer.settings.ThemeMode.CUSTOM -> LocalCustomTheme.current?.dark ?: true
     }
     val settingsCategory = settingsCategoryName?.let { name ->
         runCatching { SettingsCategory.valueOf(name) }.getOrNull()
@@ -400,9 +401,10 @@ fun MainScreen(
         }
         Box(
             modifier = Modifier.fillMaxSize().then(
-                if (currentView == MainView.SETTINGS ||
-                    (currentView == MainView.PLAYER && state.appSettings.playerBackground == PlayerBackground.SOLID)
-                ) Modifier.background(MaterialTheme.colorScheme.background)
+                if (currentView == MainView.SETTINGS) themedScreenBackground { Modifier.background(MaterialTheme.colorScheme.background) }
+                else if (currentView == MainView.PLAYER && state.appSettings.playerBackground == PlayerBackground.SOLID) {
+                    themedPlayerBackground { Modifier.background(MaterialTheme.colorScheme.background) }
+                }
                 else if (isAlbumDetail) Modifier.coverAmbienceBackground(albumAmbience) {
                     // The glow recedes a little as the track list scrolls over it.
                     val scrolled = if (albumDetailListState.firstVisibleItemIndex > 0) 1f
@@ -431,7 +433,7 @@ fun MainScreen(
                     )
                 )
                 // Same tokens as the pinned bars, in dark and light themes.
-                else Modifier.background(screenBackgroundBrush())
+                else themedScreenBackground { Modifier.background(screenBackgroundBrush()) }
             )
         )
 

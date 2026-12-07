@@ -106,7 +106,7 @@ private fun DayBars(days: List<DayRecord>, highlighted: Long?, active: Boolean) 
                         )
                     )
                 }
-                Text(WEEK_LETTERS.getOrElse(index) { ' ' }.toString(), style = MaterialTheme.typography.labelSmall, color = WrappedColors.Gold)
+                Text(WEEK_LETTERS.getOrElse(index) { ' ' }.toString(), style = MaterialTheme.typography.labelSmall, color = WrappedColors.accentText)
                 Text(share, style = MaterialTheme.typography.labelSmall, color = WrappedColors.Cream.copy(alpha = 0.6f), maxLines = 1)
             }
         }
@@ -133,7 +133,7 @@ internal fun PersonalityStory(summary: WrappedSummary, active: Boolean) {
                 Modifier.fillMaxWidth().background(WrappedColors.Panel.copy(alpha = 0.9f), RoundedCornerShape(16.dp)).padding(VinylSpacing.md),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(trait.title, style = MaterialTheme.typography.titleMedium, color = WrappedColors.Gold, textAlign = TextAlign.Center)
+                Text(trait.title, style = MaterialTheme.typography.titleMedium, color = WrappedColors.accentText, textAlign = TextAlign.Center)
                 Text(trait.detail, style = MaterialTheme.typography.bodyMedium, color = WrappedColors.Cream, textAlign = TextAlign.Center)
             }
         }

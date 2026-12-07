@@ -56,7 +56,7 @@ internal fun ComparisonStory(summary: WrappedSummary, active: Boolean) {
             Modifier.fillMaxWidth().background(WrappedColors.Panel.copy(alpha = 0.9f), Panel).padding(VinylSpacing.md),
             verticalArrangement = Arrangement.spacedBy(VinylSpacing.xs)
         ) {
-            Figures("", then, now, WrappedColors.Gold)
+            Figures("", then, now, WrappedColors.accentText)
             Figures("Reproducciones", number(previous.plays), number(summary.total.plays))
             Figures("Canciones distintas", number(previous.distinctSongs), number(summary.total.distinctSongs))
             Figures("Artistas", number(previous.artistCount), number(summary.total.artistCount))

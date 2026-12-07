@@ -74,8 +74,19 @@ internal fun AlbumsExperience(summary: WrappedSummary, art: WrappedArt, audio: W
         if (active) arrival.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow))
     }
 
+    // The cover on show colours the background; on the closing shelf, the winner's.
+    val backdropAlbum = countdown.getOrNull(current) ?: ranked.first()
+    val backdropCover by produceState<Bitmap?>(null, backdropAlbum.key, art.library) {
+        value = art.images.album(backdropAlbum, art.library, COVER_SIDE)
+    }
+
+    val onShelf = current == countdown.size
+    val extraCovers by produceState<List<Bitmap?>>(emptyList(), onShelf, art.library) {
+        value = if (onShelf) ranked.drop(1).take(2).map { art.images.album(it, art.library, COVER_SIDE) } else emptyList()
+    }
+
     Box(Modifier.fillMaxSize()) {
-        GrooveBackground(Backdrop.ALBUMS)
+        AlbumCoverBackdrop(backdropCover, extras = extraCovers)
         BoxWithConstraints(Modifier.fillMaxSize().padding(top = StoryTop, bottom = StoryBottom)) {
             val side = min(maxWidth * 0.62f, maxHeight * 0.48f)
             countdown.forEachIndexed { index, album ->
@@ -167,7 +178,7 @@ private fun AlbumCaption(album: RankedAlbum, days: Int, top: Dp, detail: String?
         Text(
             album.artistLabel,
             style = MaterialTheme.typography.titleMedium,
-            color = WrappedColors.Gold,
+            color = WrappedColors.accentText,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -223,7 +234,7 @@ private fun AlbumShelf(albums: List<RankedAlbum>, art: WrappedArt, title: String
                         )
                     }
                 }
-                Box(Modifier.width(width).height(3.dp).background(WrappedColors.Gold.copy(alpha = 0.7f)))
+                Box(Modifier.width(width).height(3.dp).background(WrappedColors.accent.copy(alpha = 0.7f)))
             }
             Spacer(Modifier.height(VinylSpacing.md))
             Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(VinylSpacing.xs)) {
@@ -240,7 +251,7 @@ private fun AlbumShelf(albums: List<RankedAlbum>, art: WrappedArt, title: String
                             Text(
                                 album.artistLabel,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = WrappedColors.Gold,
+                                color = WrappedColors.accentText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

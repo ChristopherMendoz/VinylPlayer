@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /** Room the story header and footer take over the full-screen stories. */
@@ -46,11 +48,18 @@ internal val StoryBottom = 96.dp
 internal object WrappedColors {
     val Page = Color(0xFF0E0C0A)
     val Panel = Color(0xFF1A1612)
-    val Gold = Color(0xFFE4B45B)
     val Copper = Color(0xFFE7946A)
     val Sage = Color(0xFFA9CDA8)
     val Cream = Color(0xFFF3E9D2)
 }
+
+/** The accent of the theme, for fills. Wrapped has no colour of its own for it. */
+internal val WrappedColors.accent: Color
+    @Composable get() = MaterialTheme.colorScheme.primary
+
+/** The accent of the theme for text, icons and thin lines: lifted when the accent is too dark to read on black. */
+internal val WrappedColors.accentText: Color
+    @Composable get() = rememberAccentTones().text
 
 /** Each section's light, and where the record behind it is centred (fractions of the screen). */
 internal enum class Backdrop(val light: Color, val x: Float, val y: Float) {
@@ -64,23 +73,44 @@ internal enum class Backdrop(val light: Color, val x: Float, val y: Float) {
 private const val LOOP_MS = 22_000
 private const val GROOVES = 22
 
-/** The grooves of a huge record turning slowly under a warm light. The clock is read only while drawing. */
+/**
+ * The grooves of a huge record turning slowly under a warm light. The clock is read only while drawing.
+ * With [over] it paints only the grooves and their reflections (in that colour), to go on top of a
+ * background of its own instead of the section's light.
+ */
 @Composable
-internal fun GrooveBackground(backdrop: Backdrop, modifier: Modifier = Modifier) {
+internal fun GrooveBackground(backdrop: Backdrop, modifier: Modifier = Modifier, over: Color? = null) {
     val clock = rememberInfiniteTransition(label = "grooves").animateFloat(
         0f, 1f, infiniteRepeatable(tween(LOOP_MS, easing = LinearEasing), RepeatMode.Restart), label = "grooves-clock"
     )
+    val second = WrappedColors.accent
     Canvas(modifier.fillMaxSize().clipToBounds()) {
         val center = Offset(size.width * backdrop.x, size.height * backdrop.y)
         val reach = size.maxDimension
         val turn = clock.value * (2 * PI).toFloat()
-        drawRect(WrappedColors.Page)
-        drawRect(
-            Brush.radialGradient(
-                listOf(backdrop.light.copy(alpha = 0.62f + 0.12f * sin(turn * 2)), Color.Transparent),
-                center = center, radius = reach * 0.62f
+        if (over == null) {
+            drawRect(WrappedColors.Page)
+            drawRect(
+                Brush.radialGradient(
+                    listOf(backdrop.light.copy(alpha = 0.62f + 0.12f * sin(turn * 2)), Color.Transparent),
+                    center = center, radius = reach * 0.62f
+                )
             )
-        )
+            // Two pools of light drifting over the record, like colour moving in liquid. Whole turns per loop: no seam.
+            val drifting = listOf(
+                Triple(Offset(0.5f + 0.38f * sin(turn), 0.34f + 0.12f * cos(turn * 2)), backdrop.light, 0.5f),
+                Triple(Offset(0.5f + 0.4f * cos(turn), 0.72f + 0.1f * sin(turn * 2)), second, 0.3f)
+            )
+            drifting.forEach { (at, color, strength) ->
+                val pool = Offset(size.width * at.x, size.height * at.y)
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(color.copy(alpha = strength * 0.55f), Color.Transparent),
+                        center = pool, radius = size.width * 0.75f
+                    )
+                )
+            }
+        }
         val line = Stroke(1.dp.toPx())
         for (groove in 1..GROOVES) {
             val radius = reach * groove / GROOVES
@@ -92,7 +122,7 @@ internal fun GrooveBackground(backdrop: Backdrop, modifier: Modifier = Modifier)
                 val radius = reach * groove / GROOVES
                 repeat(2) { side ->
                     drawArc(
-                        backdrop.light.copy(alpha = 0.75f), startAngle = side * 180f + groove * 11f, sweepAngle = 26f, useCenter = false,
+                        (over?.copy(alpha = 0.5f) ?: backdrop.light.copy(alpha = 0.75f)), startAngle = side * 180f + groove * 11f, sweepAngle = 26f, useCenter = false,
                         topLeft = center - Offset(radius, radius), size = Size(radius * 2, radius * 2), style = Stroke(2.5.dp.toPx())
                     )
                 }
@@ -109,10 +139,12 @@ internal fun GrooveBackground(backdrop: Backdrop, modifier: Modifier = Modifier)
 internal fun VinylDisc(
     modifier: Modifier = Modifier,
     labelFraction: Float = 0.38f,
-    accent: Color = WrappedColors.Gold,
+    /** The colour of the label and rim; unspecified means the accent of the theme. */
+    accent: Color = Color.Unspecified,
     turn: () -> Float = { 0f },
     label: (@Composable () -> Unit)? = null
 ) {
+    val accent = if (accent == Color.Unspecified) rememberAccentTones().base else accent
     Box(modifier.graphicsLayer { rotationZ = turn() }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.minDimension / 2f
@@ -175,7 +207,7 @@ internal fun SleeveTitle(
 internal fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(count) { index ->
-            val color by animateColorAsState(WrappedColors.Gold.copy(alpha = if (index == current) 1f else 0.28f), label = "page-dot")
+            val color by animateColorAsState(WrappedColors.accentText.copy(alpha = if (index == current) 1f else 0.28f), label = "page-dot")
             Box(Modifier.size(7.dp).background(color, CircleShape))
         }
     }

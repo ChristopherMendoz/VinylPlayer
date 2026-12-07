@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.layout.layout
+import com.chrismdz.vinylplayer.theme.ColorRole
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -94,7 +95,13 @@ internal fun screenBackgroundBrush(): Brush = Brush.verticalGradient(
 )
 
 @Composable
-internal fun pinnedBarColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+internal fun pinnedBarColor(): Color =
+    LocalCustomTheme.current?.let { Color(it.applied(ColorRole.NAVIGATION)) } ?: MaterialTheme.colorScheme.surfaceContainer
+
+/** Text and icons of options that are not available: the custom theme's own colour, or the usual faded text. */
+@Composable
+internal fun disabledContentColor(): Color =
+    LocalCustomTheme.current?.let { Color(it.applied(ColorRole.TEXT_DISABLED)) } ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
 
 /** Fully rounded chip used for tabs, filters and secondary actions. */
 @Composable
@@ -108,7 +115,7 @@ internal fun LibraryPill(
 ) {
     val background = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val content = when {
-        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+        !enabled -> disabledContentColor()
         selected -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }

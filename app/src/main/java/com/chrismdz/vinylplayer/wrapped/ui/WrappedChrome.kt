@@ -53,9 +53,10 @@ internal fun NowPlayingPill(audio: WrappedAudioController, idle: String, modifie
         state.phase == PreviewPhase.UNAVAILABLE -> "Sin audio disponible"
         else -> idle
     }
+    val tones = rememberAccentTones()
     Row(
         modifier.heightIn(min = 44.dp).clip(PillShape).background(Veil)
-            .border(1.dp, WrappedColors.Gold.copy(alpha = 0.35f), PillShape)
+            .border(1.dp, tones.base.copy(alpha = 0.35f), PillShape)
             .clickable(enabled = playing && state.ambient, onClickLabel = "Volver a la canción de la tarjeta", onClick = audio::replay)
             .padding(horizontal = VinylSpacing.xs),
         verticalAlignment = Alignment.CenterVertically
@@ -69,7 +70,7 @@ internal fun NowPlayingPill(audio: WrappedAudioController, idle: String, modifie
             )
             if (playing && state.artist.isNotBlank()) {
                 Text(
-                    state.artist, style = MaterialTheme.typography.labelSmall, color = WrappedColors.Gold,
+                    state.artist, style = MaterialTheme.typography.labelSmall, color = tones.text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -86,6 +87,7 @@ internal fun StoryFooter(
     onRanking: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tones = rememberAccentTones()
     Row(
         modifier.fillMaxWidth().padding(horizontal = VinylSpacing.md, vertical = VinylSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -98,7 +100,7 @@ internal fun StoryFooter(
                         .clickable(onClickLabel = "Ver ranking completo", onClick = onRanking),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Ver $rankingSize", style = MaterialTheme.typography.labelLarge, color = WrappedColors.Gold)
+                    Text("Ver $rankingSize", style = MaterialTheme.typography.labelLarge, color = tones.text)
                 }
             }
         }
@@ -109,9 +111,9 @@ internal fun StoryFooter(
             if (onNext != null) {
                 IconButton(
                     onClick = onNext,
-                    modifier = Modifier.size(48.dp).border(1.dp, WrappedColors.Gold.copy(alpha = 0.6f), CircleShape)
+                    modifier = Modifier.size(48.dp).border(1.dp, tones.base.copy(alpha = 0.6f), CircleShape)
                 ) {
-                    Icon(Icons.Default.KeyboardArrowUp, "Historia siguiente", tint = WrappedColors.Gold)
+                    Icon(Icons.Default.KeyboardArrowUp, "Historia siguiente", tint = tones.text)
                 }
             }
         }
@@ -120,7 +122,8 @@ internal fun StoryFooter(
 
 @Composable
 internal fun SharePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = PillShape, color = WrappedColors.Gold, contentColor = Color.Black) {
+    val tones = rememberAccentTones()
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = PillShape, color = tones.base, contentColor = tones.onBase) {
         Box(Modifier.padding(horizontal = VinylSpacing.xl), contentAlignment = Alignment.Center) {
             Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }

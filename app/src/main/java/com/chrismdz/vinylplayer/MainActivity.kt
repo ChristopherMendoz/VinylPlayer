@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.chrismdz.vinylplayer.settings.ThemeMode
+import com.chrismdz.vinylplayer.theme.ThemeRepository
 import com.chrismdz.vinylplayer.ui.LocalSongsWithLyrics
 import com.chrismdz.vinylplayer.ui.MainScreen
 import com.chrismdz.vinylplayer.ui.PlayerViewModel
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestMusicPermissions()
         WrappedPublicationWorker.schedule(applicationContext)
+        ThemeRepository.init(applicationContext)
         setContent {
             val settingsFlow = remember(playerViewModel) {
                 playerViewModel.uiState.map { it.appSettings }.distinctUntilChanged()
@@ -35,10 +38,16 @@ class MainActivity : ComponentActivity() {
             val appSettings by settingsFlow.collectAsStateWithLifecycle(
                 initialValue = playerViewModel.uiState.value.appSettings
             )
+            // Read here so that saving or deleting a theme repaints the app at once.
+            val themes by ThemeRepository.themes.collectAsStateWithLifecycle()
+            val customTheme = if (appSettings.themeMode == ThemeMode.CUSTOM) {
+                remember(themes, appSettings.customThemeId) { ThemeRepository.resolve(appSettings.customThemeId) }
+            } else null
             VinylPlayerTheme(
                 themeMode = appSettings.themeMode,
                 accentColor = appSettings.accentColor,
-                customAccentArgb = appSettings.customAccentArgb
+                customAccentArgb = appSettings.customAccentArgb,
+                customTheme = customTheme
             ) {
                 val songsWithLyrics by playerViewModel.songsWithLyrics.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalSongsWithLyrics provides songsWithLyrics) {

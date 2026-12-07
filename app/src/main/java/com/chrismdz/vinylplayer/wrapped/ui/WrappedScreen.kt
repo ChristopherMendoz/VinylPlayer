@@ -47,7 +47,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chrismdz.vinylplayer.data.MusicFile
 import com.chrismdz.vinylplayer.settings.AppSettings
+import com.chrismdz.vinylplayer.settings.AccentColor
 import com.chrismdz.vinylplayer.settings.ThemeMode
+import com.chrismdz.vinylplayer.theme.ColorRole
+import com.chrismdz.vinylplayer.ui.LocalCustomTheme
 import com.chrismdz.vinylplayer.ui.VinylPlayerTheme
 import com.chrismdz.vinylplayer.ui.VinylSpacing
 import com.chrismdz.vinylplayer.wrapped.audio.MainPlayback
@@ -92,14 +95,20 @@ fun WrappedDialog(
         }
     }
 
+    // Wrapped is always dark, but in a custom theme it takes the accent the user chose in Theme Studio.
+    val themeAccent = LocalCustomTheme.current?.applied(ColorRole.ACCENT)
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        VinylPlayerTheme(themeMode = ThemeMode.DARK, accentColor = settings.accentColor, customAccentArgb = settings.customAccentArgb) {
+        VinylPlayerTheme(
+            themeMode = ThemeMode.DARK,
+            accentColor = if (themeAccent != null) AccentColor.CUSTOM else settings.accentColor,
+            customAccentArgb = themeAccent ?: settings.customAccentArgb
+        ) {
             // A Surface also sets the content color; inside a bare dialog, icons would default to black.
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxSize().systemBarsPadding()) {
                     val summary = state.summary
                     when {
-                        state.openId == null -> WrappedHome(state, art, viewModel::open, viewModel::refresh, onDismiss)
+                        state.openId == null -> WrappedHome(state, viewModel::open, viewModel::refresh, onDismiss)
                         summary == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                         else -> key(summary.period.id) {
                             OpenSummary(viewModel, summary, art, playback, destination, { destination = it }, ::back)
