@@ -199,12 +199,15 @@ private fun Stories(
     // An open menu is a reader's decision: the time waits for it.
     LaunchedEffect(showIndex) { controller.menuOpen = showIndex }
     // The interactive stories and the closing cards choose what sounds; the artist of the year is
-    // accompanied by that artist alone, and every other story gets its own background song.
+    // accompanied by that artist alone, the song of the year by that song, and every other story
+    // gets its own background song.
     val resting = stories[pager.settledPage.coerceIn(0, stories.lastIndex)]
     LaunchedEffect(resting) {
         val winner = summary.total.artists.firstOrNull()
         val aboutWinner = resting == StoryKind.TOP_ARTIST || resting == StoryKind.WEEK_ARTIST
+        val topSong = summary.total.songs.firstOrNull()
         when {
+            resting == StoryKind.TOP_SONG && topSong != null -> audio.show(PreviewCues.topSong(summary.period.id, topSong, art.library))
             aboutWinner && winner != null -> audio.show(PreviewCues.artist(summary.period.id, winner, art.library))
             !resting.hasPreview && resting != StoryKind.SUMMARY -> audio.ambient("story:${resting.name}")
         }

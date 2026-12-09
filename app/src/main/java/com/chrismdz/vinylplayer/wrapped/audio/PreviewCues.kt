@@ -55,6 +55,10 @@ internal object PreviewCues {
     fun song(scope: String, item: RankedSong, library: LibraryIndex) =
         cue("$scope:song:${item.track.trackId}", settleMs = 0L, fadeInMs = 250L) { listOfNotNull(local(item.track, library)) }
 
+    /** The most played song, looping while what is on screen is about it, so no other song takes its place. */
+    fun topSong(scope: String, item: RankedSong, library: LibraryIndex) =
+        cue("$scope:top-song:${item.track.trackId}", settleMs = 0L, fadeInMs = 250L, loop = true) { listOfNotNull(local(item.track, library)) }
+
     /** Any song of the album that was listened to and is still on the device. */
     fun album(scope: String, item: RankedAlbum, library: LibraryIndex) =
         cue("$scope:album:${item.key}") { item.tracks.mapNotNull { local(it, library) } }

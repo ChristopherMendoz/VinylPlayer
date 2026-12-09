@@ -84,13 +84,12 @@ enum class ColorRole(
     val optional: Boolean = false
 ) {
     BACKGROUND("background", "Fondo general", "Fondo", "Debajo de todas las capas y detrás de las pantallas.", 1f, false),
-    CARD("card", "Tarjetas y paneles", "Superficies", "Tarjetas, filas, barras fijas y paneles.", 0.6f, true),
+    CARD("card", "Tarjetas y paneles", "Superficies", "Tarjetas, filas y paneles.", 0.6f, true),
     SHEET("sheet", "Diálogos, menús y hojas", "Superficies", "Diálogos, menús y hojas inferiores.", 1f, false),
     ACCENT("accent", "Acento", "Acento", "Botones, selección, progreso e indicadores.", 1f, false),
     TEXT("text", "Texto principal", "Texto", "Títulos y texto de lectura.", 1f, false),
     TEXT_SECONDARY("text_secondary", "Texto secundario", "Texto", "Descripciones y detalles.", 1f, false),
     OUTLINE("outline", "Líneas y bordes", "Detalles", "Separadores y contornos.", 0f, true),
-    NAVIGATION("navigation", "Barras fijas", "Navegación", "Barra inferior, barra superior y paneles anclados.", 1f, false, optional = true),
     TEXT_DISABLED("text_disabled", "Texto deshabilitado", "Texto", "Opciones no disponibles en píldoras y controles propios.", 0f, true, optional = true);
 
     companion object {
@@ -137,7 +136,6 @@ data class CustomTheme(
             ColorRole.TEXT to 0xFFFFFFFF.toInt(),
             ColorRole.TEXT_SECONDARY to 0xFFB5B5C2.toInt(),
             ColorRole.OUTLINE to 0x38FFFFFF,
-            ColorRole.NAVIGATION to 0xFF14141B.toInt(),
             ColorRole.TEXT_DISABLED to 0x66FFFFFF
         )
     }

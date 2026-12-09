@@ -98,7 +98,7 @@ promedio. Solo avisa: no cambia nada sin confirmación, y la mejora automática 
 
 ## Roles añadidos
 
-- **Barras fijas** (`navigation`): barra superior/inferior y paneles anclados (`pinnedBarColor`).
+- Las barras que quedan fijas al desplazarse no tienen color propio: pintan el fondo del tema, así que continúan lo que las rodea.
 - **Texto deshabilitado** (`text_disabled`): píldoras y controles propios (`disabledContentColor`).
 - **Fondo del reproductor**: `playerLayers`, usado solo si el fondo del reproductor es «sólido»; si está vacío se usa el general.
 - Los documentos antiguos sin estos campos siguen siendo válidos (los roles opcionales toman su valor por defecto).

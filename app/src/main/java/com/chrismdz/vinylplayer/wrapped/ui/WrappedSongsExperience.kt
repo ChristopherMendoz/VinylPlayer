@@ -55,6 +55,8 @@ private const val HERO_SIDE = 640
 internal fun SongsExperience(summary: WrappedSummary, art: WrappedArt, audio: WrappedAudioController, active: Boolean, actions: StoryActions) {
     val songs = summary.total.songs.take(SONG_CARDS)
     if (songs.isEmpty()) return
+    // Revealed as a countdown: the winner comes last.
+    val countdown = remember(songs) { songs.asReversed() }
     // One reveal per song and a closing page with all of them.
     val pager = rememberPagerState { songs.size + 1 }
     val pool = rememberCollagePool(art, remember(summary) { summary.total.songs.map { it.track } }, summary.period.id.hashCode())
@@ -72,7 +74,7 @@ internal fun SongsExperience(summary: WrappedSummary, art: WrappedArt, audio: Wr
     LaunchedEffect(current) { if (skippedPage != current) skippedPage = null }
     // The neighbouring winners are read ahead; the image cache keeps them for their turn.
     LaunchedEffect(current, art) {
-        listOf(current, current + 1, current - 1).mapNotNull(songs::getOrNull).forEach {
+        listOf(current, current + 1, current - 1).mapNotNull(countdown::getOrNull).forEach {
             art.images.song(it.track, art.library, HERO_SIDE)
         }
     }
@@ -92,13 +94,17 @@ internal fun SongsExperience(summary: WrappedSummary, art: WrappedArt, audio: Wr
                 label = "song-reveal"
             ) { page ->
                 HoldStory(transition.isRunning)
-                val item = songs.getOrNull(page)
+                val item = countdown.getOrNull(page)
                 if (item == null) TopSongsList(songs, art, "La cara A de ${WrappedFormat.yours(summary.period)}") else SongReveal(item, art, pool, active, skip = skippedPage == page)
             }
             WrappedRankingPager(
                 pager, active, audio, actions,
-                // The list plays the winner.
-                cue = { PreviewCues.song(summary.period.id, songs.getOrNull(it) ?: songs.first(), art.library) },
+                // The winner's own page and the list play the winner, over and over: nothing else may follow it.
+                cue = {
+                    val item = countdown.getOrNull(it)
+                    if (item == null || item.position == songs.first().position) PreviewCues.topSong(summary.period.id, songs.first(), art.library)
+                    else PreviewCues.song(summary.period.id, item, art.library)
+                },
                 modifier = Modifier.fillMaxSize(),
                 onCentreTap = { skippedPage = pager.settledPage }
             ) { page, _, _ ->

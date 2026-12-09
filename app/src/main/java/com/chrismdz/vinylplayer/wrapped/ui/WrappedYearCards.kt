@@ -71,8 +71,10 @@ internal fun WrappedYearCards(
     LaunchedEffect(active, shown) {
         if (!active) return@LaunchedEffect
         val winner = summary.total.artists.firstOrNull()
-        // The artist's card sounds with that artist; the others with the year's background music.
+        val topSong = summary.total.songs.firstOrNull()
+        // The artist's card sounds with that artist, the song's with that song; the first with the year's background music.
         if (shown == WrappedCardKind.TOP_ARTIST && winner != null) audio.show(PreviewCues.artist(summary.period.id, winner, art.library))
+        else if (shown == WrappedCardKind.TOP_SONG && topSong != null) audio.show(PreviewCues.topSong(summary.period.id, topSong, art.library))
         else audio.ambient("story:cards")
     }
     Box(Modifier.fillMaxSize()) {

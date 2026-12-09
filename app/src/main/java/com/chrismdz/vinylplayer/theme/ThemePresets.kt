@@ -9,7 +9,7 @@ internal object ThemePresets {
 
     private fun colors(
         background: Long, card: Long, sheet: Long, accent: Long, text: Long, secondary: Long, outline: Long,
-        navigation: Long, disabled: Long
+        disabled: Long
     ) = mapOf(
         ColorRole.BACKGROUND to background.toInt(),
         ColorRole.CARD to card.toInt(),
@@ -18,7 +18,6 @@ internal object ThemePresets {
         ColorRole.TEXT to text.toInt(),
         ColorRole.TEXT_SECONDARY to secondary.toInt(),
         ColorRole.OUTLINE to outline.toInt(),
-        ColorRole.NAVIGATION to navigation.toInt(),
         ColorRole.TEXT_DISABLED to disabled.toInt()
     )
 
@@ -27,7 +26,7 @@ internal object ThemePresets {
 
     val midnight = preset(
         "midnight", "Medianoche", true,
-        colors(0xFF07060F, 0xFF17142A, 0xFF110F20, 0xFFA78BFA, 0xFFFFFFFF, 0xFFB9B4D6, 0x33FFFFFF, 0xFF100E1E, 0x66FFFFFF),
+        colors(0xFF07060F, 0xFF17142A, 0xFF110F20, 0xFFA78BFA, 0xFFFFFFFF, 0xFFB9B4D6, 0x33FFFFFF, 0x66FFFFFF),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(
@@ -45,7 +44,7 @@ internal object ThemePresets {
 
     val sunset = preset(
         "sunset", "Atardecer", true,
-        colors(0xFF14080C, 0xFF2A1219, 0xFF1F0D13, 0xFFFFB38A, 0xFFFFFFFF, 0xFFE3C2C2, 0x33FFFFFF, 0xFF1A0B11, 0x66FFFFFF),
+        colors(0xFF14080C, 0xFF2A1219, 0xFF1F0D13, 0xFFFFB38A, 0xFFFFFFFF, 0xFFE3C2C2, 0x33FFFFFF, 0x66FFFFFF),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(
@@ -58,7 +57,7 @@ internal object ThemePresets {
 
     val aurora = preset(
         "aurora", "Aurora", true,
-        colors(0xFF04110F, 0xFF0F2420, 0xFF0A1B18, 0xFF3DDBB0, 0xFFFFFFFF, 0xFFA8CFC6, 0x33FFFFFF, 0xFF081814, 0x66FFFFFF),
+        colors(0xFF04110F, 0xFF0F2420, 0xFF0A1B18, 0xFF3DDBB0, 0xFFFFFFFF, 0xFFA8CFC6, 0x33FFFFFF, 0x66FFFFFF),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(
@@ -78,7 +77,7 @@ internal object ThemePresets {
 
     val paper = preset(
         "paper", "Papel", false,
-        colors(0xFFF3F0EA, 0xFFFFFFFF, 0xFFFAF8F4, 0xFFB5651D, 0xFF1B1A17, 0xFF5E5A52, 0x331B1A17, 0xFFEDE8DE, 0x661B1A17),
+        colors(0xFFF3F0EA, 0xFFFFFFFF, 0xFFFAF8F4, 0xFFB5651D, 0xFF1B1A17, 0xFF5E5A52, 0x331B1A17, 0x661B1A17),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(
@@ -91,7 +90,7 @@ internal object ThemePresets {
     /** A mesh of four blobs of colour with a vignette: shows what Malla and the effects can do. */
     val nebula = preset(
         "nebula", "Nebulosa", true,
-        colors(0xFF05060E, 0xFF14172B, 0xFF0E1122, 0xFF7FB2FF, 0xFFFFFFFF, 0xFFB3BBD9, 0x33FFFFFF, 0xFF0B0D1B, 0x66FFFFFF),
+        colors(0xFF05060E, 0xFF14172B, 0xFF0E1122, 0xFF7FB2FF, 0xFFFFFFFF, 0xFFB3BBD9, 0x33FFFFFF, 0x66FFFFFF),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(
@@ -116,7 +115,7 @@ internal object ThemePresets {
     /** Concentric grooves over a warm gradient, in the spirit of the player's record. */
     val groove = preset(
         "groove", "Surco", true,
-        colors(0xFF0D0907, 0xFF241812, 0xFF1A110C, 0xFFE4B45B, 0xFFFFF4E0, 0xFFD5C2A5, 0x33FFFFFF, 0xFF140E0A, 0x66FFF4E0),
+        colors(0xFF0D0907, 0xFF241812, 0xFF1A110C, 0xFFE4B45B, 0xFFFFF4E0, 0xFFD5C2A5, 0x33FFFFFF, 0x66FFF4E0),
         listOf(
             ThemeLayer(
                 "l1", BackgroundSpec(

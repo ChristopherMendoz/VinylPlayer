@@ -57,18 +57,18 @@ internal fun TopSongsList(songs: List<RankedSong>, art: WrappedArt, title: Strin
             Spacer(Modifier.height(VinylSpacing.md))
             SleeveTitle(title, WrappedColors.Cream, 24.sp, typed = true)
             Spacer(Modifier.height(VinylSpacing.lg))
-            songs.forEachIndexed { index, song -> SongLine(song, art, cover, index, spin) }
+            songs.forEachIndexed { index, song -> SongLine(song, art, cover, index, songs.lastIndex - index, spin) }
         }
     }
 }
 
 @Composable
-private fun SongLine(song: RankedSong, art: WrappedArt, side: Dp, index: Int, spin: () -> Float) {
+private fun SongLine(song: RankedSong, art: WrappedArt, side: Dp, index: Int, turn: Int, spin: () -> Float) {
     val picture by produceState<Bitmap?>(null, song.track.uri, art.library) {
         value = art.images.song(song.track, art.library, LIST_SIDE)
     }
     val arrival = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { arrival.animateTo(1f, tween(460, delayMillis = index * 110, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { arrival.animateTo(1f, tween(460, delayMillis = turn * 110, easing = FastOutSlowInEasing)) }
     HoldStory(arrival.value < 1f)
     val winner = index == 0
     val shape = RoundedCornerShape(16.dp)

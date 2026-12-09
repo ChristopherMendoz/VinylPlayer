@@ -74,7 +74,6 @@ internal object ThemeContrast {
         val screen = backgroundSamples(theme)
         val card = theme.applied(ColorRole.CARD)
         val sheet = ColorMath.opaque(theme.applied(ColorRole.SHEET))
-        val bars = ColorMath.opaque(theme.applied(ColorRole.NAVIGATION))
         // Cards seen over the screen background, wherever they are.
         val cardOnScreen = screen.map { ColorMath.composite(card, it) }
 
@@ -96,12 +95,10 @@ internal object ThemeContrast {
         test(ColorRole.TEXT, "el fondo", screen, TEXT)
         test(ColorRole.TEXT, "las tarjetas", cardOnScreen, TEXT)
         test(ColorRole.TEXT, "los diálogos y menús", listOf(sheet), TEXT)
-        test(ColorRole.TEXT, "las barras fijas", listOf(bars), TEXT)
         test(ColorRole.TEXT_SECONDARY, "el fondo", screen, SECONDARY_TEXT)
         test(ColorRole.TEXT_SECONDARY, "las tarjetas", cardOnScreen, SECONDARY_TEXT)
         test(ColorRole.ACCENT, "el fondo", screen, ACCENT)
         test(ColorRole.ACCENT, "las tarjetas", cardOnScreen, ACCENT)
-        test(ColorRole.ACCENT, "las barras fijas", listOf(bars), ACCENT)
         return issues
     }
 

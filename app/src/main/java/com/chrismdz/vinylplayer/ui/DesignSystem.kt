@@ -1,5 +1,10 @@
 package com.chrismdz.vinylplayer.ui
 
+import com.chrismdz.vinylplayer.theme.drawThemeBackground
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -95,8 +100,28 @@ internal fun screenBackgroundBrush(): Brush = Brush.verticalGradient(
 )
 
 @Composable
-internal fun pinnedBarColor(): Color =
-    LocalCustomTheme.current?.let { Color(it.applied(ColorRole.NAVIGATION)) } ?: MaterialTheme.colorScheme.surfaceContainer
+internal fun pinnedBarColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+
+/**
+ * What a bar pinned to the top of the window paints behind itself. A screen's own [color] always wins. Without
+ * one, a custom theme paints its background, drawn at the size of the whole screen and cut to the bar, so it
+ * continues what is around it instead of being a block of one colour; other themes use [pinnedBarColor].
+ */
+@Composable
+private fun Modifier.pinnedBarBackground(color: Color?): Modifier {
+    if (color != null) return background(color)
+    val theme = LocalCustomTheme.current ?: return background(pinnedBarColor())
+    val root = LocalView.current
+    return drawBehind {
+        val width = root.width.toFloat().coerceAtLeast(size.width)
+        val height = root.height.toFloat().coerceAtLeast(size.height)
+        clipRect {
+            inset(left = 0f, top = 0f, right = size.width - width, bottom = size.height - height) {
+                drawThemeBackground(theme)
+            }
+        }
+    }
+}
 
 /** Text and icons of options that are not available: the custom theme's own colour, or the usual faded text. */
 @Composable
@@ -259,7 +284,8 @@ internal fun CollapsedDetailBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    background: Color = pinnedBarColor(),
+    /** A screen with an atmosphere of its own (an album) gives its colour; null follows the app's theme. */
+    background: Color? = null,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
@@ -284,7 +310,7 @@ internal fun CollapsedDetailBar(
                         placeable.place(-sides / 2, -top)
                     }
                 }
-                .background(background)
+                .pinnedBarBackground(background)
                 .padding(top = bleedTop, start = VinylSpacing.screenHorizontal - VinylSpacing.xxs, end = VinylSpacing.screenHorizontal)
                 .padding(bottom = if (actions != null) VinylSpacing.sm else VinylSpacing.xxs)
         ) {
