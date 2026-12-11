@@ -82,6 +82,7 @@ internal fun WrappedMinutesScreen(summary: WrappedSummary, active: Boolean, acti
     val impact = remember { Animatable(1f) }
     // Latched anew each time the story is entered, so it holds from the very first composition.
     var sequenceDone by remember(active) { mutableStateOf(false) }
+    val gate = LocalStoryGate.current
     HoldStory(active && !sequenceDone)
     // One coroutine drives the sequence: recompositions don't restart it and leaving cancels it.
     LaunchedEffect(active) {
@@ -90,7 +91,7 @@ internal fun WrappedMinutesScreen(summary: WrappedSummary, active: Boolean, acti
         count.snapTo(0f)
         impact.snapTo(1f)
         introducing = true
-        delay(INTRO_MS)
+        gate.pausableDelay(INTRO_MS)
         introducing = false
         count.animateTo(1f, tween(COUNT_MS, easing = FastOutSlowInEasing))
         impact.animateTo(PEAK_SCALE, tween(PEAK_MS, easing = FastOutSlowInEasing))
@@ -98,7 +99,7 @@ internal fun WrappedMinutesScreen(summary: WrappedSummary, active: Boolean, acti
         impact.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.002f))
         for (next in 1..DETAIL_STEPS) {
             step = next
-            delay(STEP_MS)
+            gate.pausableDelay(STEP_MS)
         }
         sequenceDone = true
     }

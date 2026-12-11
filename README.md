@@ -30,6 +30,7 @@ Reproductor de música local para Android, desarrollado con Kotlin, Jetpack Comp
 - Las historias de Vinyl Wrapped avanzan según sus animaciones reales, con barra de progreso y pausa. Ver `docs/vinyl-wrapped/STORY_NAVIGATION.md`.
 - Theme Studio: cuarto modo de tema, «Personalizado», con selector de color (rueda, RGB, HEX, HSV/HSL y opacidad), fondos en capas (sólido, lineal, radial, barrido, malla y efectos de surcos, grano y viñeta), colores por componente, biblioteca de temas con importar/exportar JSON, comprobación de contraste y vista previa con Aplicar y Descartar. Ver `docs/THEME_STUDIO.md`.
 - Vinyl Wrapped: nueva pantalla de inicio que no muestra estadísticas antes de entrar, colores tomados del acento y fondo con los colores de cada portada en el Top de álbumes.
+- Vinyl Wrapped: la pausa detiene también las secuencias de cada vista, las vistas duran más antes de avanzar y en el Top de álbumes solo suenan fragmentos del álbum en pantalla.
 - Centro de configuración con secciones de Apariencia, Reproducción, Biblioteca, Letras, Fila, Audio, Almacenamiento y Acerca de.
 - Configuración persistente para tema, acento, fondo del reproductor, animación del brazo, continuidad, pausa al desconectar auriculares, cola, orden de biblioteca (también por recientes), carpetas incluidas, letras y ecualizador.
 - La búsqueda de ajustes filtra categorías y opciones; el restablecimiento conserva la música, favoritos, fila, biblioteca y letras guardadas.

@@ -265,7 +265,7 @@ class WrappedAudioController(
         val timing = source.fadeInMs?.let { settings.copy(fadeInMs = it) } ?: settings
         state = PreviewState(viewKey, PreviewPhase.PLAYING, track.title, source.ambient, track.artist)
         active.play()
-        if (source.loop) keepLooping(active, timing, start) else playThrough(active, timing, wholeSong = source.ambient || source.continuous)
+        if (source.loop) keepLooping(active, timing, start) else playThrough(active, timing, wholeSong = (source.ambient || source.continuous) && !source.fragments)
         // playWhenReady turns false if another app takes the audio or headphones are unplugged.
         val outcome = when {
             active.playerError != null -> Outcome.FAILED

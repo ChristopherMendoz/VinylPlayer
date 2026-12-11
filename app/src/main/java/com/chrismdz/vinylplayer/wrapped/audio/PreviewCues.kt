@@ -28,6 +28,8 @@ class PreviewCue(
     val loop: Boolean = false,
     val ambient: Boolean = false,
     val continuous: Boolean = false,
+    /** With [continuous], each song sounds only as a fragment, as in any other card. */
+    val fragments: Boolean = false,
     val candidates: suspend () -> List<PreviewTrack>
 )
 
@@ -59,9 +61,9 @@ internal object PreviewCues {
     fun topSong(scope: String, item: RankedSong, library: LibraryIndex) =
         cue("$scope:top-song:${item.track.trackId}", settleMs = 0L, fadeInMs = 250L, loop = true) { listOfNotNull(local(item.track, library)) }
 
-    /** Any song of the album that was listened to and is still on the device. */
+    /** Fragments of the album's songs, one after another, and no other album's: it stays until the view changes. */
     fun album(scope: String, item: RankedAlbum, library: LibraryIndex) =
-        cue("$scope:album:${item.key}") { item.tracks.mapNotNull { local(it, library) } }
+        cue("$scope:album:${item.key}", continuous = true, fragments = true) { item.tracks.mapNotNull { local(it, library) } }
 
     /** Songs on the device that credit the artist, one after another, and nobody else's. */
     fun artist(scope: String, item: RankedArtist, library: LibraryIndex) =
@@ -79,8 +81,9 @@ internal object PreviewCues {
         fadeInMs: Long? = null,
         loop: Boolean = false,
         continuous: Boolean = false,
+        fragments: Boolean = false,
         candidates: () -> List<PreviewTrack>
-    ) = PreviewCue(key, key.substringAfter(':'), settleMs, fadeInMs, loop, continuous = continuous) {
+    ) = PreviewCue(key, key.substringAfter(':'), settleMs, fadeInMs, loop, continuous = continuous, fragments = fragments) {
         withContext(Dispatchers.Default) { candidates() }
     }
 

@@ -64,30 +64,30 @@ internal fun storyConfig(story: StoryKind, summary: WrappedSummary): WrappedStor
     fun automatic(ms: Long) = WrappedStoryConfig(id, StoryAdvanceMode.AUTOMATIC, ms)
     fun sequenced(ms: Long) = WrappedStoryConfig(id, StoryAdvanceMode.AFTER_ANIMATION, ms)
     return when (story) {
-        StoryKind.INTRO -> automatic(3_000)
-        StoryKind.FIRST_SONG -> sequenced(4_500)
-        StoryKind.MINUTES -> sequenced(5_000)
-        StoryKind.EVOLUTION -> automatic(4_500)
-        StoryKind.TOP_SONG -> automatic(5_000)
-        StoryKind.TOP_ARTIST -> automatic(5_500)
-        StoryKind.WEEK_ARTIST -> automatic(5_000)
-        StoryKind.ACTIVITY -> automatic(5_000)
-        StoryKind.PERSONALITY -> automatic(5_000)
+        StoryKind.INTRO -> automatic(4_500)
+        StoryKind.FIRST_SONG -> sequenced(7_000)
+        StoryKind.MINUTES -> sequenced(7_500)
+        StoryKind.EVOLUTION -> automatic(7_000)
+        StoryKind.TOP_SONG -> automatic(8_000)
+        StoryKind.TOP_ARTIST -> automatic(8_500)
+        StoryKind.WEEK_ARTIST -> automatic(8_000)
+        StoryKind.ACTIVITY -> automatic(8_000)
+        StoryKind.PERSONALITY -> automatic(8_000)
         // Each of its pages, and the closing list, is looked at for this long.
-        StoryKind.SONGS -> sequenced(4_500)
-        StoryKind.FEW_ARTISTS -> WrappedStoryConfig(id, StoryAdvanceMode.AUTOMATIC, 4_000, 500, 6_500, summary.total.artists.size)
+        StoryKind.SONGS -> sequenced(8_000)
+        StoryKind.FEW_ARTISTS -> WrappedStoryConfig(id, StoryAdvanceMode.AUTOMATIC, 6_000, 700, 9_500, summary.total.artists.size)
         StoryKind.COMPARISON -> {
             val previous = summary.previous
-            if (previous == null) automatic(3_500)
+            if (previous == null) automatic(5_500)
             else {
                 // Five rows of figures and up to two lines about the number ones.
                 val lines = 5 + (if (summary.total.artists.isNotEmpty()) 1 else 0) + (if (summary.total.songs.isNotEmpty()) 1 else 0)
-                WrappedStoryConfig(id, StoryAdvanceMode.AUTOMATIC, 5_000, 300, 7_000, lines)
+                WrappedStoryConfig(id, StoryAdvanceMode.AUTOMATIC, 7_500, 450, 10_500, lines)
             }
         }
         // The reader goes through them; the time counts after the closing page.
-        StoryKind.ALBUMS -> WrappedStoryConfig(id, StoryAdvanceMode.INTERACTIVE, 4_500)
-        StoryKind.ARTISTS -> WrappedStoryConfig(id, StoryAdvanceMode.INTERACTIVE, 5_000)
+        StoryKind.ALBUMS -> WrappedStoryConfig(id, StoryAdvanceMode.INTERACTIVE, 7_000)
+        StoryKind.ARTISTS -> WrappedStoryConfig(id, StoryAdvanceMode.INTERACTIVE, 7_500)
         // The last one never closes Wrapped by itself.
         StoryKind.SUMMARY -> WrappedStoryConfig(id, StoryAdvanceMode.MANUAL, 0)
     }
@@ -102,7 +102,13 @@ internal class StoryGate(private val controller: WrappedStoryController, private
     fun release(hold: Any) = controller.release(hold)
     fun setDone(done: Boolean) = controller.setDone(page, done)
     fun setInner(inner: InnerPages?) = controller.setInner(page, inner)
+
+    /** Like `delay`, but the time only passes while the story is not paused. */
+    suspend fun wait(ms: Long) = controller.wait(ms)
 }
+
+/** A pause that [StoryGate.wait] honours; outside the stories it is a plain delay. */
+internal suspend fun StoryGate?.pausableDelay(ms: Long) = if (this == null) kotlinx.coroutines.delay(ms) else wait(ms)
 
 internal val LocalStoryGate = compositionLocalOf<StoryGate?> { null }
 
@@ -199,6 +205,16 @@ internal class WrappedStoryController(
     internal fun setDone(page: Int, value: Boolean) { if (value) done[page] = true else done.remove(page) }
     internal fun setInner(page: Int, pages: InnerPages?) { if (pages == null) inner.remove(page) else inner[page] = pages }
 
+    suspend fun wait(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            snapshotFlow { paused }.first { !it }
+            val step = minOf(left, WAIT_STEP_MS)
+            kotlinx.coroutines.delay(step)
+            if (!paused) left -= step
+        }
+    }
+
     /** 0–1 of [page]'s segment of the progress bar. */
     fun fraction(page: Int): Float {
         val config = config(page)
@@ -274,5 +290,6 @@ internal class WrappedStoryController(
     private companion object {
         /** Not an animation length: how long a stuck hold is tolerated before it is ignored. */
         const val HOLD_FAILSAFE_MS = 30_000L
+        const val WAIT_STEP_MS = 50L
     }
 }

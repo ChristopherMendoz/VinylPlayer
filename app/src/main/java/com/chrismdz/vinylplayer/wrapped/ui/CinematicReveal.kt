@@ -125,6 +125,7 @@ internal fun CinematicReveal(
     // Latched: a skip asked while this reveal is current stays, even as it is being replaced.
     var skipped by remember { mutableStateOf(false) }
     var sequenceDone by remember(active) { mutableStateOf(false) }
+    val gate = LocalStoryGate.current
     HoldStory(active && !sequenceDone)
     LaunchedEffect(skip, active) {
         if (!active) skipped = false else if (skip) skipped = true
@@ -152,7 +153,7 @@ internal fun CinematicReveal(
             launch { entrance.animateTo(1f, tween(ENTRANCE_MS, easing = FastOutSlowInEasing)) }
             launch { drift.animateTo(1f, tween((AMBIENT_MS + CAMERA_MS).toInt(), easing = LinearEasing)) }
             launch {
-                delay(AMBIENT_MS)
+                gate.pausableDelay(AMBIENT_MS)
                 zooming = true
                 coroutineScope {
                     launch { camera.animateTo(1f, tween(CAMERA_MS, easing = CameraEasing)) }
@@ -160,7 +161,7 @@ internal fun CinematicReveal(
                 }
                 for (next in 1..REVEAL_STEPS) {
                     step = next
-                    delay(STEP_MS)
+                    gate.pausableDelay(STEP_MS)
                 }
             }
         }

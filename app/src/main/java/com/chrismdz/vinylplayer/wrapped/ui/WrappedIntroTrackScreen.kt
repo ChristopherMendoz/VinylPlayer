@@ -94,6 +94,7 @@ internal fun WrappedIntroTrackScreen(
     var step by remember { mutableIntStateOf(0) }
     val arrival = remember { Animatable(0f) }
     var sequenceDone by remember(active) { mutableStateOf(false) }
+    val gate = LocalStoryGate.current
     HoldStory(active && !sequenceDone)
     // One coroutine drives the whole sequence; leaving the story cancels it.
     LaunchedEffect(active) {
@@ -102,15 +103,15 @@ internal fun WrappedIntroTrackScreen(
         step = 0
         arrival.snapTo(0f)
         expecting = true
-        delay(EXPECTATION_MS)
+        gate.pausableDelay(EXPECTATION_MS)
         expecting = false
-        delay(EXPECTATION_EXIT_MS.toLong())
+        gate.pausableDelay(EXPECTATION_EXIT_MS.toLong())
         revealing = true
         // Returns once the cover has settled.
         arrival.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow, visibilityThreshold = 0.002f))
         for (next in 1..DETAIL_STEPS) {
             step = next
-            delay(STEP_MS)
+            gate.pausableDelay(STEP_MS)
         }
         sequenceDone = true
     }

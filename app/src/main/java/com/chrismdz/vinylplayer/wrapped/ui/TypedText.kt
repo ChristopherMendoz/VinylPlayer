@@ -44,10 +44,11 @@ internal fun TypedText(
     /** Where each letter begins; a pair of surrogates is one letter. */
     val letters = remember(text) { text.indices.filterNot { text[it].isLowSurrogate() } }
     val written = remember(text) { Animatable(0f) }
+    val gate = LocalStoryGate.current
     LaunchedEffect(text, active) {
         written.snapTo(0f)
         if (!active) return@LaunchedEffect
-        delay(delayMs.toLong())
+        gate.pausableDelay(delayMs.toLong())
         written.animateTo(letters.size + EDGE, tween((letters.size * LETTER_MS).coerceAtMost(LONGEST_MS), easing = LinearEasing))
     }
     // Holds the story while the letters are still coming.
