@@ -23,6 +23,40 @@ class ArtistImageRepository(
         decodeImage(imageFile(artistId))
     }
 
+    /** Keeps a picture the user chose as the profile's own. False when it can't be read as an image. */
+    suspend fun saveChosenImage(artistId: String, source: java.io.InputStream): Boolean = withContext(Dispatchers.IO) {
+        val target = imageFile(artistId)
+        target.parentFile?.mkdirs()
+        val temporary = File(target.parentFile, "${target.name}.chosen")
+        try {
+            temporary.outputStream().use { output ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                var total = 0L
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_IMAGE_BYTES) return@withContext false
+                    output.write(buffer, 0, count)
+                }
+            }
+            if (decodeImage(temporary) == null) return@withContext false
+            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            artistDao.updateDownloadedImage(
+                artistId = artistId,
+                imageUrl = "",
+                checkedAt = System.currentTimeMillis(),
+                source = CHOSEN_SOURCE,
+                license = null,
+                attribution = null,
+                pageUrl = null
+            )
+            true
+        } finally {
+            temporary.delete()
+        }
+    }
+
     suspend fun processArtistImage(artistId: String, attemptCount: Int): ArtistImageWorkResult =
         withContext(Dispatchers.IO) {
             val artist = artistDao.findArtist(artistId) ?: return@withContext ArtistImageWorkResult.COMPLETE
@@ -240,6 +274,7 @@ class ArtistImageRepository(
     }
 
     private companion object {
+        const val CHOSEN_SOURCE = "Imagen elegida por ti"
         const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L
         const val MAX_BITMAP_SIDE = 512
         const val MAX_REDIRECTS = 3

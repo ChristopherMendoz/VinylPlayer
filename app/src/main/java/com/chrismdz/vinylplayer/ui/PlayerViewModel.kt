@@ -20,6 +20,10 @@ import com.chrismdz.vinylplayer.data.ArtistImageRepository
 import com.chrismdz.vinylplayer.data.ArtistImageWorkScheduler
 import com.chrismdz.vinylplayer.data.ArtistLibraryRepository
 import com.chrismdz.vinylplayer.data.ArtistTrackLink
+import com.chrismdz.vinylplayer.data.AlbumDraft
+import com.chrismdz.vinylplayer.data.Collaboration
+import com.chrismdz.vinylplayer.data.ProjectDraft
+import com.chrismdz.vinylplayer.data.readAlbumArtistNames
 import com.chrismdz.vinylplayer.data.sortArtistCatalog
 import com.chrismdz.vinylplayer.data.QueueEntry
 import com.chrismdz.vinylplayer.data.MusicRepository
@@ -90,6 +94,8 @@ data class PlayerUiState(
     val artistCatalog: List<ArtistCatalogItem> = emptyList(),
     val artistCatalogLoading: Boolean = true,
     val artistCatalogErrorMessage: String? = null,
+    /** What the user stated about albums, projects and shared identities. */
+    val collaboration: Collaboration = Collaboration.EMPTY,
     val artistImages: Map<String, Bitmap> = emptyMap(),
     val lastLibraryScanAt: Long? = null,
     /** Every folder with music found by the last scan, excluded ones included. */
@@ -133,7 +139,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val repository = MusicRepository()
     private val database = VinylDatabase.get(application)
-    private val artistLibraryRepository = ArtistLibraryRepository(database.artistDao())
+    private val artistLibraryRepository = ArtistLibraryRepository(database.artistDao(), database.collaborationDao())
     private val artistImageRepository = ArtistImageRepository(
         artistDao = database.artistDao(),
         providers = emptyList(),
@@ -241,6 +247,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private data class PreviewHold(val entryId: String?)
 
     private var artistCatalogJob: Job? = null
+    private var collaborationJob: Job? = null
     private var legacyArtistImageCleanupJob: Job? = null
     private var libraryLoaded = false
     private var initialLibraryCheck: Job? = null
@@ -530,7 +537,58 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun observeCollaboration() {
+        if (collaborationJob?.isActive == true) return
+        collaborationJob = viewModelScope.launch {
+            artistLibraryRepository.observeCollaboration()
+                // The library keeps working from the files alone.
+                .catch { error -> android.util.Log.w("PlayerViewModel", "No se pudieron cargar las colaboraciones", error) }
+                .collect { collaboration -> _uiState.update { it.copy(collaboration = collaboration) } }
+        }
+    }
+
+    private fun editCollaboration(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { action() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("PlayerViewModel", "No se pudo guardar la colaboración", error)
+                android.widget.Toast.makeText(getApplication(), "No se pudieron guardar los cambios", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun saveAlbumCollaboration(draft: AlbumDraft) = editCollaboration { artistLibraryRepository.saveAlbum(draft) }
+
+    fun saveProject(project: ProjectDraft) = editCollaboration { artistLibraryRepository.saveProject(project) }
+
+    fun deleteProject(projectId: String) = editCollaboration { artistLibraryRepository.deleteProject(projectId) }
+
+    fun forgetProfile(artistId: String) = editCollaboration { artistLibraryRepository.forgetProfile(artistId) }
+
+    fun linkAlias(artistId: String, intoId: String) = editCollaboration { artistLibraryRepository.linkAlias(artistId, intoId) }
+
+    fun unlinkAlias(artistId: String) = editCollaboration { artistLibraryRepository.unlinkAlias(artistId) }
+
+    fun makeMainAlias(artistId: String) = editCollaboration { artistLibraryRepository.makeMainAlias(artistId) }
+
+    suspend fun albumArtistSuggestion(files: List<MusicFile>): List<String> = withContext(Dispatchers.IO) {
+        readAlbumArtistNames(getApplication(), files)
+    }
+
+    fun chooseArtistImage(artistId: String, uri: Uri) = editCollaboration {
+        artistImageWorkScheduler.cancelArtist(artistId)
+        val saved = getApplication<Application>().contentResolver.openInputStream(uri)
+            ?.use { artistImageRepository.saveChosenImage(artistId, it) } == true
+        val image = if (saved) artistImageRepository.loadCachedImage(artistId) else null
+        checkNotNull(image) { "La imagen no se pudo leer" }
+        _uiState.update { it.copy(artistImages = it.artistImages + (artistId to image)) }
+    }
+
     private fun observeArtistCatalog() {
+        observeCollaboration()
         if (artistCatalogJob?.isActive == true) return
         _uiState.update { it.copy(artistCatalogLoading = true) }
         artistCatalogJob = viewModelScope.launch {
@@ -873,6 +931,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (entry.file.uri == edit.file.uri) entry.copy(file = updatedFile) else entry
                 }
                 val updatedCurrent = state.musicFile?.let { if (it.uri == edit.file.uri) updatedFile else it }
+                val oldAlbum = edit.file.album
+                if (edit.album.isNotBlank() && edit.album != oldAlbum && updatedLibrary.none { it.album == oldAlbum }) {
+                    editCollaboration { artistLibraryRepository.followAlbumRename(oldAlbum, edit.album) }
+                }
                 val artistSyncError = runCatching {
                     withContext(Dispatchers.IO) {
                         artistLibraryRepository.refresh(updatedLibrary)

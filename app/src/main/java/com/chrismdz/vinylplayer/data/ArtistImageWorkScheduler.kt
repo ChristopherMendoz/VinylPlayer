@@ -32,6 +32,13 @@ class ArtistImageWorkScheduler(
         }
     }
 
+    /** Stops a lookup in flight, so it can't overwrite a picture the user is choosing. */
+    suspend fun cancelArtist(artistId: String) = withContext(Dispatchers.IO) {
+        schedulingMutex.withLock {
+            workManager.cancelUniqueWork(workName(artistId))
+        }
+    }
+
     suspend fun scheduleEligibleArtists() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         artistDao.findArtistsNeedingImageWork(now).forEach { artist ->

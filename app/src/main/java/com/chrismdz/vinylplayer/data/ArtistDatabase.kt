@@ -23,7 +23,15 @@ data class ArtistEntity(
     val imageAttribution: String? = null,
     val imagePageUrl: String? = null,
     val imageRetryAfter: Long? = null,
-    val imageError: String? = null
+    val imageError: String? = null,
+    /** [ArtistKind] name. */
+    @androidx.room.ColumnInfo(defaultValue = "'ARTIST'")
+    val kind: String = ArtistKind.ARTIST.name,
+    val description: String? = null,
+    val formedDate: String? = null,
+    /** Created or edited by the user, so it stays even when nothing refers to it. */
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val curated: Boolean = false
 )
 
 @Entity(
@@ -58,8 +66,14 @@ data class ArtistCatalogItem(
     val imageAttribution: String? = null,
     val imagePageUrl: String? = null,
     val imageRetryAfter: Long? = null,
-    val imageError: String? = null
-)
+    val imageError: String? = null,
+    val kind: String = ArtistKind.ARTIST.name,
+    val description: String? = null,
+    val formedDate: String? = null,
+    val curated: Boolean = false
+) {
+    val isProject: Boolean get() = kind == ArtistKind.PROJECT.name
+}
 
 data class ArtistTrackLink(
     val songId: String,
@@ -76,8 +90,9 @@ interface ArtistDao {
             artists.imageStatus AS imageStatus, artists.imageSource AS imageSource,
             artists.imageLicense AS imageLicense, artists.imageAttribution AS imageAttribution,
             artists.imagePageUrl AS imagePageUrl, artists.imageRetryAfter AS imageRetryAfter,
-            artists.imageError AS imageError
-            FROM artists INNER JOIN artist_track_credits
+            artists.imageError AS imageError, artists.kind AS kind, artists.description AS description,
+            artists.formedDate AS formedDate, artists.curated AS curated
+            FROM artists LEFT JOIN artist_track_credits
             ON artists.artistId = artist_track_credits.artistId
             GROUP BY artists.artistId"""
     )
@@ -113,7 +128,7 @@ interface ArtistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackLinks(links: List<ArtistTrackCreditEntity>)
 
-    @Query("DELETE FROM artists WHERE artistId NOT IN (SELECT DISTINCT artistId FROM artist_track_credits)")
+    @Query(UNUSED_PROFILES_QUERY)
     suspend fun deleteUnusedArtists()
 
     @Query("UPDATE artists SET imageStatus = :status, imageError = :error, imageRetryAfter = :retryAfter WHERE artistId = :artistId")

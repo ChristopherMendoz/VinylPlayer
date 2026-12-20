@@ -68,14 +68,19 @@ interface LyricsDao {
         ListeningSessionEntity::class,
         ListeningDailyEntity::class,
         ListeningReleaseEntity::class,
-        WrappedSnapshotEntity::class
+        WrappedSnapshotEntity::class,
+        AlbumEntity::class,
+        AlbumArtistEntity::class,
+        ProjectMemberEntity::class,
+        ArtistAliasEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class VinylDatabase : RoomDatabase() {
     abstract fun lyricsDao(): LyricsDao
     abstract fun artistDao(): ArtistDao
+    abstract fun collaborationDao(): CollaborationDao
     abstract fun listeningDao(): ListeningDao
     abstract fun wrappedSnapshotDao(): WrappedSnapshotDao
 
@@ -87,7 +92,7 @@ abstract class VinylDatabase : RoomDatabase() {
                 context.applicationContext,
                 VinylDatabase::class.java,
                 "vinylplayer.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
         }
 
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
@@ -127,6 +132,10 @@ abstract class VinylDatabase : RoomDatabase() {
 
         private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
             override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) = createWrappedSnapshotTable(database)
+        }
+
+        private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) = createCollaborationTables(database)
         }
 
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
