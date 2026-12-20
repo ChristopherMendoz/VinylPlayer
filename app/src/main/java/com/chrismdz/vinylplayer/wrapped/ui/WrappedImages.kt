@@ -3,6 +3,7 @@ package com.chrismdz.vinylplayer.wrapped.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
+import com.chrismdz.vinylplayer.data.AliasMap
 import com.chrismdz.vinylplayer.data.ArtistImageRepository
 import com.chrismdz.vinylplayer.data.ArtistImageWorkScheduler
 import com.chrismdz.vinylplayer.data.MusicFile
@@ -26,7 +27,7 @@ import java.io.File
 import java.util.Collections
 
 /** The library as it is now, indexed to find the file behind a song of the history. */
-class LibraryIndex(val files: List<MusicFile>) {
+class LibraryIndex(val files: List<MusicFile>, private val aliases: AliasMap = AliasMap.EMPTY) {
     private val byUri = files.associateBy { it.uri.toString() }
     private val byFingerprint by lazy {
         files.associateBy { TrackIdentity.fingerprint(it.title, it.artist, it.album, it.durationMs) }
@@ -40,12 +41,12 @@ class LibraryIndex(val files: List<MusicFile>) {
                 0, file.uri.toString(), file.title, file.artist, file.album, null, null, file.durationMs,
                 parseArtistCredits(file.artist).map { ArtistRef(it.artistId, it.name) }
             )
-            ArtistRoles.resolve(info).forEach { result.getOrPut(it.artist.key) { mutableListOf() }.add(file) }
+            ArtistRoles.unify(ArtistRoles.resolve(info), aliases).forEach { result.getOrPut(it.artist.key) { mutableListOf() }.add(file) }
         }
         result
     }
 
-    fun byArtist(artistKey: String): List<MusicFile> = filesByArtist[artistKey].orEmpty()
+    fun byArtist(artistKey: String): List<MusicFile> = filesByArtist[aliases.mainId(artistKey)].orEmpty()
 
     fun find(track: TrackInfo): MusicFile? {
         // The URI alone isn't enough: Android may have given it to another file since.

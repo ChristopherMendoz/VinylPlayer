@@ -15,7 +15,9 @@ data class TrackInfo(
     val durationMs: Long,
     /** Credits as parsed from the artist tag, in the file's order. */
     val artists: List<ArtistRef>,
-    val release: ReleaseInfo = ReleaseInfo()
+    val release: ReleaseInfo = ReleaseInfo(),
+    /** Who the user says the album is by; only used while a summary is being built. */
+    val albumLabel: String? = null
 )
 
 /** Listening of one song in one month (1–12) of the period being summarised. */

@@ -3,7 +3,9 @@ package com.chrismdz.vinylplayer.wrapped.data
 import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
+import com.chrismdz.vinylplayer.data.Collaboration
 import com.chrismdz.vinylplayer.data.VinylDatabase
+import com.chrismdz.vinylplayer.data.collaboration
 import com.chrismdz.vinylplayer.listening.data.ListeningReleaseEntity
 import com.chrismdz.vinylplayer.listening.data.ListeningTrackArtistEntity
 import com.chrismdz.vinylplayer.listening.data.ListeningTrackEntity
@@ -21,6 +23,7 @@ import com.chrismdz.vinylplayer.wrapped.domain.WrappedCalculator
 import com.chrismdz.vinylplayer.wrapped.domain.WrappedCalendar
 import com.chrismdz.vinylplayer.wrapped.domain.WrappedPeriod
 import com.chrismdz.vinylplayer.wrapped.domain.WrappedSummary
+import com.chrismdz.vinylplayer.wrapped.domain.describedBy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -38,6 +41,7 @@ class WrappedRepository(context: Context) {
     private val database = VinylDatabase.get(context)
     private val history = database.listeningDao()
     private val snapshots = database.wrappedSnapshotDao()
+    private val collaborationDao = database.collaborationDao()
     private val releaseSync = ReleaseInfoSync(context, history)
 
     /**
@@ -103,11 +107,15 @@ class WrappedRepository(context: Context) {
     }
 
     /** The songs heard in `[from, until)` and what each one added up to, month by month. */
-    private suspend fun read(from: Long, until: Long): Pair<Map<Long, TrackInfo>, List<MonthlyTotal>> {
+    private suspend fun read(
+        from: Long,
+        until: Long,
+        collaboration: Collaboration
+    ): Pair<Map<Long, TrackInfo>, List<MonthlyTotal>> {
         val artists = history.artistsBetween(from, until).groupBy { it.trackId }
         val releases = history.releaseInfoBetween(from, until).associateBy { it.trackId }
         val tracks = history.tracksBetween(from, until)
-            .associate { it.trackId to it.toInfo(artists[it.trackId].orEmpty(), releases[it.trackId]) }
+            .associate { it.trackId to it.toInfo(artists[it.trackId].orEmpty(), releases[it.trackId]).describedBy(collaboration) }
         val zone = ZoneId.systemDefault()
         val firsts = FirstHeard.byMonth(
             history.listeningDays(from, until).map { it.trackId to it.epochDay },
@@ -119,13 +127,13 @@ class WrappedRepository(context: Context) {
         return tracks to rows
     }
 
-    private suspend fun previousOf(period: WrappedPeriod, recordingSince: Long?): PreviousFigures? {
+    private suspend fun previousOf(period: WrappedPeriod, recordingSince: Long?, collaboration: Collaboration): PreviousFigures? {
         val previous = WrappedCalendar.previous(period)
         val from = previous.start.toEpochDay()
         val until = previous.end.toEpochDay()
-        val (tracks, rows) = read(from, until)
+        val (tracks, rows) = read(from, until, collaboration)
         return WrappedCalculator.previousFigures(
-            WrappedCalculator.period(rows, tracks),
+            WrappedCalculator.period(rows, tracks, aliases = collaboration.aliases),
             listenedDays = history.dayTotals(from, until).count { it.totalMs > 0 },
             complete = WrappedCalculator.comparisonRange(period, recordingSince) != null
         )
@@ -134,7 +142,8 @@ class WrappedRepository(context: Context) {
     private suspend fun build(period: WrappedPeriod): WrappedSummary {
         val from = period.start.toEpochDay()
         val until = period.end.toEpochDay()
-        val (tracks, rows) = read(from, until)
+        val collaboration = collaborationDao.collaboration()
+        val (tracks, rows) = read(from, until, collaboration)
 
         val first = if (period.isWeekly) null else history.firstSession(from, until)?.let { session ->
             // A session started on 31 December may belong to a song with no row in this year.
@@ -153,7 +162,8 @@ class WrappedRepository(context: Context) {
             comparison = comparison,
             recordingSinceDay = recordingSince,
             songDays = history.listeningDays(from, until).groupBy({ it.trackId }, { it.epochDay }),
-            previous = previousOf(period, recordingSince)
+            previous = previousOf(period, recordingSince, collaboration),
+            aliases = collaboration.aliases
         )
     }
 

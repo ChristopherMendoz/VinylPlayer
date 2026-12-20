@@ -45,6 +45,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chrismdz.vinylplayer.data.AliasMap
 import com.chrismdz.vinylplayer.data.MusicFile
 import com.chrismdz.vinylplayer.settings.AppSettings
 import com.chrismdz.vinylplayer.settings.AccentColor
@@ -74,10 +75,11 @@ fun WrappedDialog(
     library: List<MusicFile>,
     playback: MainPlayback,
     settings: AppSettings,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    aliases: AliasMap = AliasMap.EMPTY
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val index = remember(library) { LibraryIndex(library) }
+    val index = remember(library, aliases) { LibraryIndex(library, aliases) }
     val art = remember(index) { WrappedArt(viewModel.images, index) }
     // Always starts on the list of summaries; coming back to the app re-reads the calendar.
     LaunchedEffect(Unit) { viewModel.closeSummary() }

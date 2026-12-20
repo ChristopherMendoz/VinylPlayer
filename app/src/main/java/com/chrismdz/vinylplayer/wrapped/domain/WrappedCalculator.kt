@@ -1,5 +1,6 @@
 package com.chrismdz.vinylplayer.wrapped.domain
 
+import com.chrismdz.vinylplayer.data.AliasMap
 import com.chrismdz.vinylplayer.data.consolidateAlbumArtists
 
 /** Every ranking rule of Vinyl Wrapped. All screens and cards read the results of this object. */
@@ -31,7 +32,8 @@ object WrappedCalculator {
     fun period(
         rows: List<MonthlyTotal>,
         tracks: Map<Long, TrackInfo>,
-        methodology: WrappedMethodology = WrappedMethodology.DEFAULT
+        methodology: WrappedMethodology = WrappedMethodology.DEFAULT,
+        aliases: AliasMap = AliasMap.EMPTY
     ): PeriodStats {
         val valid = rows.filter { it.month in 1..12 && it.trackId in tracks }
         val total = valid.sumOf { it.listenedMs }
@@ -47,7 +49,7 @@ object WrappedCalculator {
             songTallies.getOrPut(row.trackId) { Tally() }.add(row)
             // Each play is divided between the credited artists; real plays and time are counted whole.
             val (credits, shares) = trackCredits.getOrPut(row.trackId) {
-                ArtistRoles.resolve(track).let { it to ArtistRoles.split(it, methodology) }
+                ArtistRoles.unify(ArtistRoles.resolve(track), aliases).let { it to ArtistRoles.split(it, methodology) }
             }
             credits.forEach { credit ->
                 val artist = credit.artist
@@ -132,7 +134,8 @@ object WrappedCalculator {
                 val songs = release.ids
                     .sortedByDescending { songTallies.getValue(it).listenedMs }
                     .map { tracks.getValue(it) }
-                val artistLabel = songs.firstNotNullOfOrNull { it.albumArtist?.takeIf(String::isNotBlank) }
+                val artistLabel = songs.firstNotNullOfOrNull { it.albumLabel }
+                    ?: songs.firstNotNullOfOrNull { it.albumArtist?.takeIf(String::isNotBlank) }
                     ?: consolidateAlbumArtists(songs.map { it.artist }).primaryArtist
                     ?: "Artista desconocido"
                 RankedAlbum(
@@ -167,11 +170,12 @@ object WrappedCalculator {
         recordingSinceDay: Long? = null,
         songDays: Map<Long, List<Long>> = emptyMap(),
         previous: PreviousFigures? = null,
-        methodology: WrappedMethodology = WrappedMethodology.DEFAULT
+        methodology: WrappedMethodology = WrappedMethodology.DEFAULT,
+        aliases: AliasMap = AliasMap.EMPTY
     ): WrappedSummary {
         val byMonth = rows.groupBy { it.month }
         val months = if (span.isWeekly) emptyList() else {
-            (span.start.monthValue..span.lastDay.monthValue).map { MonthStats(it, period(byMonth[it].orEmpty(), tracks, methodology)) }
+            (span.start.monthValue..span.lastDay.monthValue).map { MonthStats(it, period(byMonth[it].orEmpty(), tracks, methodology, aliases)) }
         }
         val busiest = months.filter { it.stats.listenedMs > 0 }
             // maxBy keeps the first of equal values: the earliest month wins a tie.
@@ -183,7 +187,7 @@ object WrappedCalculator {
         }
         return WrappedSummary(
             period = span,
-            total = period(rows, tracks, methodology),
+            total = period(rows, tracks, methodology, aliases),
             months = months,
             busiestMonth = busiest,
             firstListen = firstListen,

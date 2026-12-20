@@ -1,5 +1,6 @@
 package com.chrismdz.vinylplayer.wrapped.domain
 
+import com.chrismdz.vinylplayer.data.AliasMap
 import com.chrismdz.vinylplayer.data.artistIdentity
 import com.chrismdz.vinylplayer.data.parseArtistCredits
 import kotlin.math.roundToLong
@@ -74,6 +75,19 @@ object ArtistRoles {
             }
             .sortedBy { it.role != ArtistRole.PRIMARY }
     }
+
+    /**
+     * Credits under names of one identity become a single one, with the strongest of their roles, so
+     * a play is never counted twice for the same person.
+     */
+    fun unify(credits: List<CreditedArtist>, aliases: AliasMap): List<CreditedArtist> = credits
+        .groupBy { aliases.mainId(it.artist.key) }
+        .map { (id, group) ->
+            val main = aliases.main(id)
+            val artist = if (main != null) ArtistRef(main.artistId, main.name) else group.first().artist
+            CreditedArtist(artist, group.minOf { it.role })
+        }
+        .sortedBy { it.role != ArtistRole.PRIMARY }
 
     /** Units of one play for each artist of [credits]; they always add up to [UNITS_PER_PLAY]. */
     fun split(credits: List<CreditedArtist>, methodology: WrappedMethodology): Map<String, Long> {
