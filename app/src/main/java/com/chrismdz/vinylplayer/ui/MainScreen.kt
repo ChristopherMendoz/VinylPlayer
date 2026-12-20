@@ -171,7 +171,11 @@ import com.chrismdz.vinylplayer.data.Lyrics
 import com.chrismdz.vinylplayer.data.LyricsStatus
 import com.chrismdz.vinylplayer.data.AudioTagWriter
 import com.chrismdz.vinylplayer.data.QueueEntry
+import com.chrismdz.vinylplayer.data.AlbumCollaboration
+import com.chrismdz.vinylplayer.data.AlbumType
 import com.chrismdz.vinylplayer.data.ArtistCredit
+import com.chrismdz.vinylplayer.data.Collaboration
+import com.chrismdz.vinylplayer.data.artistIdentity
 import com.chrismdz.vinylplayer.data.parseArtistCredits
 import com.chrismdz.vinylplayer.data.parseSyncedLyrics
 import com.chrismdz.vinylplayer.data.Playlist
@@ -350,6 +354,10 @@ fun MainScreen(
     LaunchedEffect(selectedAlbumName) {
         if (selectedAlbumName != null) albumDetailListState.scrollToItem(0)
     }
+    // Profiles link to each other, so each one opens from its top.
+    LaunchedEffect(selectedArtistId) {
+        if (selectedArtistId != null) libraryListState.scrollToItem(0)
+    }
     LaunchedEffect(state.appSettings.lyricsEnabled) {
         if (!state.appSettings.lyricsEnabled && playerTabName == PlayerTab.LYRICS.name) {
             playerTabName = PlayerTab.COVER.name
@@ -372,6 +380,8 @@ fun MainScreen(
         if (origin != null && origin.startsWith("A:")) {
             libraryTabName = LibraryTab.ALBUMS.name
             selectedAlbumName = origin.removePrefix("A:")
+        } else if (origin != null && origin.startsWith("R:")) {
+            selectedArtistId = origin.removePrefix("R:")
         }
     }
     BackHandler(enabled = currentView != MainView.LIBRARY || isAlbumDetail || isPlaylistDetail || isArtistDetail) {
@@ -471,7 +481,11 @@ fun MainScreen(
             }
             fun openArtist(artistId: String) {
                 searchQuery = ""
-                detailOrigin = if (isAlbumDetail) "A:$selectedAlbumName" else null
+                detailOrigin = when {
+                    isAlbumDetail -> "A:$selectedAlbumName"
+                    isArtistDetail -> "R:$selectedArtistId"
+                    else -> null
+                }
                 selectedAlbumName = null
                 libraryTabName = LibraryTab.ARTISTS.name
                 selectedArtistId = artistId
@@ -518,6 +532,7 @@ fun MainScreen(
                     onAlbumSelected = { if (it == null) leaveAlbum() else { detailOrigin = null; selectedAlbumName = it } },
                     onArtistSelected = { if (it == null) leaveArtist() else { detailOrigin = null; selectedArtistId = it } },
                     onOpenArtist = ::openArtist,
+                    collaborationActions = viewModel,
                     onCreatePlaylist = viewModel::createPlaylist,
                     onRemoveFromPlaylistAt = viewModel::removeFromPlaylistAt,
                     onDeletePlaylist = viewModel::deletePlaylist,
@@ -689,7 +704,8 @@ fun MainScreen(
             playback = wrappedPlayback,
             library = state.library,
             settings = state.appSettings,
-            onDismiss = { showWrapped = false }
+            onDismiss = { showWrapped = false },
+            aliases = state.collaboration.aliases
         )
     }
     lyricsShareTarget?.let { (file, lyrics) ->
@@ -882,6 +898,7 @@ private fun LibraryView(
     onAddSongsToPlaylist: (String, List<String>) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (artistId: String) -> Unit,
+    collaborationActions: PlayerViewModel,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onMore: (com.chrismdz.vinylplayer.data.MusicFile) -> Unit,
@@ -946,10 +963,22 @@ private fun LibraryView(
         state.artistCatalog.firstOrNull { it.artistId == selectedArtistId }
     }
     val artistSongIds = remember(artistTrackLinks) { artistTrackLinks.mapTo(hashSetOf()) { it.songId } }
-    val selectedArtistFiles = remember(state.library, artistSongIds) {
-        state.library.filter { it.uri.toString() in artistSongIds }
+    // A project's songs are also those of its albums, however their files are tagged.
+    val projectAlbums = remember(state.collaboration, selectedArtistId) {
+        selectedArtistId?.let(state.collaboration::projectAlbums).orEmpty()
+    }
+    val selectedArtistFiles = remember(state.library, artistSongIds, projectAlbums) {
+        state.library.filter { it.uri.toString() in artistSongIds || it.album in projectAlbums }
+    }
+    // Albums that list the profile without any of its songs.
+    val selectedArtistAlbumsOnly = remember(state.library, state.collaboration, selectedArtistId, selectedArtistFiles) {
+        val titles = selectedArtistId?.let(state.collaboration::albumsCrediting).orEmpty() -
+            selectedArtistFiles.mapTo(hashSetOf()) { it.album }
+        if (titles.isEmpty()) emptyMap() else state.library.filter { it.album in titles }.groupBy { it.album }
     }
     var showCreatePlaylist by remember { mutableStateOf(false) }
+    var showAlbumCredits by remember(selectedAlbumName) { mutableStateOf(false) }
+    var editedProfileId by remember(selectedArtistId) { mutableStateOf<String?>(null) }
     var playlistName by rememberSaveable { mutableStateOf("") }
     val visiblePlaylists = remember(state.playlists, searchQuery) { filterPlaylists(state.playlists, searchQuery) }
     val showFavorites = searchQuery.isBlank() || "Favoritos".contains(searchQuery.trim(), ignoreCase = true)
@@ -1144,7 +1173,8 @@ private fun LibraryView(
                             gridState = albumGridState,
                             artworkPreferences = albumArtworkPreferences,
                             onRequestArtwork = onRequestArtwork,
-                            onSelect = onAlbumSelected
+                            onSelect = onAlbumSelected,
+                            collaboration = state.collaboration
                         )
                     } else {
                         AlbumDetailContent(
@@ -1172,6 +1202,8 @@ private fun LibraryView(
                                 }?.artistId
                             },
                             onOpenArtist = onOpenArtist,
+                            config = state.collaboration.albums[selectedAlbumName]?.takeIf { it.type != AlbumType.SOLO },
+                            onEditCredits = { showAlbumCredits = true },
                             trackOrder = AlbumTrackOrderUi(
                                 customActive = albumCustomOrderActive,
                                 hasSavedOrder = savedAlbumOrder != null,
@@ -1211,10 +1243,15 @@ private fun LibraryView(
                             onBack = { onArtistSelected(null) },
                             onRequestImage = onRequestArtistImage,
                             onRequestArtwork = onRequestArtwork,
+                            collaboration = state.collaboration,
                             onOpenFile = { file -> onPlayGroupedTrack(selectedArtistFiles, file) },
                             onPlayAll = onPlayAlbum,
                             onOpenAlbum = onOpenAlbum,
-                            onMore = onMore
+                            onMore = onMore,
+                            albumsOnly = selectedArtistAlbumsOnly,
+                            projectAlbums = projectAlbums,
+                            onOpenArtist = onOpenArtist,
+                            onEditProfile = { editedProfileId = selectedArtistId }
                         )
                     }
                     LibraryTab.PLAYLISTS -> {
@@ -1342,6 +1379,40 @@ private fun LibraryView(
             )
         }
     }
+    val albumBeingEdited = selectedAlbumName
+    if (showAlbumCredits && tab == LibraryTab.ALBUMS && albumBeingEdited != null) {
+        AlbumCreditsEditor(
+            albumName = albumBeingEdited,
+            collaboration = state.collaboration,
+            catalog = state.artistCatalog,
+            loadSuggestion = { collaborationActions.albumArtistSuggestion(selectedAlbumFiles) },
+            onSave = collaborationActions::saveAlbumCollaboration,
+            onDismiss = { showAlbumCredits = false }
+        )
+    }
+    val editedProfile = selectedArtist?.takeIf { it.artistId == editedProfileId }
+    if (editedProfile != null && tab == LibraryTab.ARTISTS) {
+        val id = editedProfile.artistId
+        ProfileEditor(
+            artist = editedProfile,
+            collaboration = state.collaboration,
+            catalog = state.artistCatalog,
+            removable = editedProfile.curated && editedProfile.songCount == 0 &&
+                state.collaboration.albumsCrediting(id).isEmpty() && state.collaboration.projectsOf(id).isEmpty() &&
+                !state.collaboration.aliases.isLinked(id),
+            onSaveProject = collaborationActions::saveProject,
+            onDeleteProject = { collaborationActions.deleteProject(id) },
+            onChooseImage = { collaborationActions.chooseArtistImage(id, it) },
+            onLinkAlias = { collaborationActions.linkAlias(id, it) },
+            onUnlinkAlias = collaborationActions::unlinkAlias,
+            onMakeMainAlias = collaborationActions::makeMainAlias,
+            onForget = {
+                collaborationActions.forgetProfile(id)
+                onArtistSelected(null)
+            },
+            onDismiss = { editedProfileId = null }
+        )
+    }
     if (showCreatePlaylist) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
@@ -1426,7 +1497,8 @@ private fun AlbumGrid(
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     artworkPreferences: android.content.SharedPreferences,
     onRequestArtwork: (com.chrismdz.vinylplayer.data.MusicFile) -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    collaboration: Collaboration
 ) {
     val asList = viewMode == CollectionViewMode.LIST
     // One column for the list layout: same grid state, so scroll position, A–Z index and fast
@@ -1443,8 +1515,11 @@ private fun AlbumGrid(
             val coverPreferenceKey = albumArtworkPreferenceKey(entry.key, entry.value)
             val overrideUri = artworkPreferences.getString(coverPreferenceKey, null)
             val cover = chooseAlbumCoverTrack(entry.value, overrideUri) { it.uri.toString() }
-            val albumArtist = remember(entry.value) {
-                consolidateAlbumArtists(entry.value.map(MusicFile::artist)).primaryArtist ?: "Varios artistas"
+            val config = collaboration.albums[entry.key]?.takeIf { it.type != AlbumType.SOLO }
+            val albumArtist = remember(entry.value, config) {
+                config?.label?.takeIf(String::isNotBlank)
+                    ?: consolidateAlbumArtists(entry.value.map(MusicFile::artist)).primaryArtist
+                    ?: "Varios artistas"
             }
             LaunchedEffect(cover?.uri, cover?.artwork) {
                 if (cover != null && cover.artwork == null) onRequestArtwork(cover)
@@ -1641,7 +1716,10 @@ private fun AlbumDetailContent(
     /** Library artist id for a credited name, or null when that artist has no profile. */
     findArtistId: (String) -> String? = { null },
     onOpenArtist: (artistId: String) -> Unit = {},
-    trackOrder: AlbumTrackOrderUi? = null
+    trackOrder: AlbumTrackOrderUi? = null,
+    /** Set for a collaborative album or compilation; null keeps the credits read from the files. */
+    config: AlbumCollaboration? = null,
+    onEditCredits: () -> Unit = {}
 ) {
     var showTrackOrderEditor by remember(name) { mutableStateOf(false) }
     var titleBottomPx by remember { mutableStateOf(Int.MAX_VALUE) }
@@ -1738,7 +1816,17 @@ private fun AlbumDetailContent(
                         maxLines = if (albumTitleExpanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    albumArtists.primaryArtist?.let { primaryArtist ->
+                    if (config != null) {
+                        val described = config.creditedIds
+                        AlbumCreditsHeader(
+                            album = config,
+                            featured = if (config.type == AlbumType.COMPILATION) emptyList()
+                            else albumArtists.collaborators.filter { artistIdentity(it) !in described },
+                            titleColor = tint.muted,
+                            nameColor = tint.trackTitle,
+                            onOpen = onOpenArtist
+                        )
+                    } else albumArtists.primaryArtist?.let { primaryArtist ->
                         val primaryArtistId = remember(primaryArtist, findArtistId) { findArtistId(primaryArtist) }
                         Row(
                             Modifier
@@ -1772,7 +1860,7 @@ private fun AlbumDetailContent(
                             }
                         }
                     }
-                    if (albumArtists.collaborators.isNotEmpty()) {
+                    if (config == null && albumArtists.collaborators.isNotEmpty()) {
                         Text(
                             featuringText,
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clickable { featuringExpanded = !featuringExpanded },
@@ -1782,7 +1870,7 @@ private fun AlbumDetailContent(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (otherLeadArtists.isNotEmpty()) {
+                    if (config == null && otherLeadArtists.isNotEmpty()) {
                         Text(
                             "Otros artistas principales · ${otherLeadArtists.joinToString(", ")}",
                             color = tint.muted,
@@ -1802,8 +1890,12 @@ private fun AlbumDetailContent(
                         modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(Modifier.weight(1f)) {
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             LibraryPill("Portada", icon = Icons.Default.LibraryMusic) { showAlbumArtworkPicker = true }
+                            LibraryPill("Créditos", icon = Icons.Default.Edit) { onEditCredits() }
                         }
                         Box(
                             Modifier
@@ -2204,7 +2296,7 @@ private fun ArtistGrid(
             if (asList) {
                 CollectionListRow(
                     title = artist.name,
-                    subtitle = "Artista · " + if (artist.songCount == 1) "1 canción" else "${artist.songCount} canciones",
+                    subtitle = profileSubtitle(artist),
                     onClick = { onSelect(artist) }
                 ) {
                     ArtistImageTile(
@@ -2233,7 +2325,7 @@ private fun ArtistGrid(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
                 Text(
-                    "Artista · " + if (artist.songCount == 1) "1 canción" else "${artist.songCount} canciones",
+                    profileSubtitle(artist),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -2241,6 +2333,16 @@ private fun ArtistGrid(
                 )
             }
         }
+    }
+}
+
+private fun profileSubtitle(artist: ArtistCatalogItem): String {
+    val songs = if (artist.songCount == 1) "1 canción" else "${artist.songCount} canciones"
+    return when {
+        !artist.isProject -> "Artista · $songs"
+        // Its songs may be credited to the members only.
+        artist.songCount == 0 -> "Proyecto artístico"
+        else -> "Proyecto · $songs"
     }
 }
 
@@ -2274,23 +2376,32 @@ private fun ArtistDetailContent(
     onOpenFile: (MusicFile) -> Unit,
     onPlayAll: (List<MusicFile>, Boolean) -> Unit,
     onOpenAlbum: (String) -> Unit,
-    onMore: (MusicFile) -> Unit
+    onMore: (MusicFile) -> Unit,
+    collaboration: Collaboration,
+    albumsOnly: Map<String, List<MusicFile>>,
+    projectAlbums: Set<String>,
+    onOpenArtist: (artistId: String) -> Unit,
+    onEditProfile: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     val linksBySongId = remember(links) { links.associateBy { it.songId } }
     var filterName by rememberSaveable(artist?.artistId) { mutableStateOf(ArtistTrackFilter.ALL.name) }
     val filter = ArtistTrackFilter.valueOf(filterName)
-    val isPrimary: (MusicFile) -> Boolean = { linksBySongId[it.uri.toString()]?.role == "PRIMARY" }
-    val primaryCount = remember(tracks, linksBySongId) { tracks.count(isPrimary) }
+    val isPrimary: (MusicFile) -> Boolean = {
+        linksBySongId[it.uri.toString()]?.role == "PRIMARY" || it.album in projectAlbums
+    }
+    val primaryCount = remember(tracks, linksBySongId, projectAlbums) { tracks.count(isPrimary) }
     val featuredCount = tracks.size - primaryCount
-    val visibleTracks = remember(tracks, linksBySongId, filter) {
+    val visibleTracks = remember(tracks, linksBySongId, projectAlbums, filter) {
         when (filter) {
             ArtistTrackFilter.ALL -> tracks
             ArtistTrackFilter.PRIMARY -> tracks.filter(isPrimary)
             ArtistTrackFilter.FEATURED -> tracks.filterNot(isPrimary)
         }
     }
-    val albums = remember(tracks) { tracks.groupBy { it.album }.entries.sortedByDescending { it.value.size } }
+    val albums = remember(tracks, albumsOnly) {
+        (tracks.groupBy { it.album } + albumsOnly).entries.sortedByDescending { it.value.size }
+    }
     LaunchedEffect(artist?.artistId, artist?.imageStatus) { artist?.let(onRequestImage) }
     var titleBottomPx by remember { mutableStateOf(Int.MAX_VALUE) }
     val collapsed by remember {
@@ -2329,8 +2440,9 @@ private fun ArtistDetailContent(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            listOf(
-                                if (selected.songCount == 1) "1 canción" else "${selected.songCount} canciones",
+                            listOfNotNull(
+                                if (selected.isProject) "Proyecto artístico" else null,
+                                if (tracks.size == 1) "1 canción" else "${tracks.size} canciones",
                                 if (albums.size == 1) "1 álbum" else "${albums.size} álbumes"
                             ).joinToString(" · "),
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
@@ -2358,6 +2470,15 @@ private fun ArtistDetailContent(
                                     .padding(top = 4.dp)
                             )
                         }
+                    }
+                    artist?.let { selected ->
+                        ProfileRelations(selected, collaboration, state.artistCatalog, onOpenArtist)
+                        Spacer(Modifier.height(8.dp))
+                        LibraryPill(
+                            if (selected.isProject) "Editar proyecto" else "Identidad y alias",
+                            icon = Icons.Default.Edit,
+                            onClick = onEditProfile
+                        )
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(
@@ -2387,7 +2508,7 @@ private fun ArtistDetailContent(
                             }
                         }
                     }
-                    if (albums.size > 1 || (albums.size == 1 && tracks.size > 1)) {
+                    if (albums.size > 1 || (albums.size == 1 && tracks.size != 1)) {
                         Text(
                             "Álbumes",
                             color = MaterialTheme.colorScheme.onSurface,
